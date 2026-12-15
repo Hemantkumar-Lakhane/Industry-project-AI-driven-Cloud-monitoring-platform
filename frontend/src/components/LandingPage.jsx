@@ -22,7 +22,7 @@ import bentoCspmUrl from '../assets/landing/bento-cspm.webp';
 import bentoThreatUrl from '../assets/landing/bento-threat.webp';
 import bentoMlUrl from '../assets/landing/bento-ml.webp';
 import workflowPipelineUrl from '../assets/landing/workflow-pipeline.webp';
-import AuthModal from './ui/AuthModal';
+import LoginPage from './LoginPage';
 import ThreatsPage, { THREATS, THREAT_CATEGORIES } from './ThreatsPage';
 import { API_URL } from '../config';
 import './LandingPage.css';
@@ -136,24 +136,38 @@ const FAQ_ITEMS = [
   }
 ];
 
+function getViewFromHash() {
+  const h = window.location.hash;
+  if (h === '#threats') return 'threats';
+  if (h === '#login') return 'login';
+  if (h === '#signup') return 'signup';
+  return 'home';
+}
+
 export default function LandingPage({ onLogin }) {
-  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState(0);
   const [loadingDemo, setLoadingDemo] = useState(null);
   const [threatsMenuOpen, setThreatsMenuOpen] = useState(false);
   const [selectedThreatCategory, setSelectedThreatCategory] = useState('All');
-  const [activeView, setActiveView] = useState(() =>
-    window.location.hash === '#threats' ? 'threats' : 'home'
-  );
+  const [activeView, setActiveView] = useState(getViewFromHash);
 
   useEffect(() => {
     const syncHash = () => {
-      setActiveView(window.location.hash === '#threats' ? 'threats' : 'home');
+      setActiveView(getViewFromHash());
     };
     window.addEventListener('hashchange', syncHash);
     return () => window.removeEventListener('hashchange', syncHash);
   }, []);
+
+  const navigateToAuth = (mode = 'login') => {
+    setMobileMenuOpen(false);
+    setThreatsMenuOpen(false);
+    const next = mode === 'register' ? 'signup' : 'login';
+    setActiveView(next);
+    window.location.hash = next;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const navigateToThreats = (category = 'All') => {
     setMobileMenuOpen(false);
@@ -167,7 +181,7 @@ export default function LandingPage({ onLogin }) {
   const navigateToHome = (sectionId = null) => {
     setMobileMenuOpen(false);
     setActiveView('home');
-    if (window.location.hash === '#threats') {
+    if (['#threats', '#login', '#signup'].includes(window.location.hash)) {
       window.history.pushState(null, '', window.location.pathname + window.location.search);
     }
     if (sectionId) {
@@ -195,7 +209,7 @@ export default function LandingPage({ onLogin }) {
       onLogin(data.user, data.token);
     } catch (err) {
       console.error('Demo authentication error:', err);
-      setAuthModalOpen(true);
+      navigateToAuth('login');
     } finally {
       setLoadingDemo(null);
     }
@@ -212,6 +226,17 @@ export default function LandingPage({ onLogin }) {
       el.scrollIntoView({ behavior: 'smooth' });
     }
   };
+
+  if (activeView === 'login' || activeView === 'signup') {
+    return (
+      <LoginPage
+        initialMode={activeView === 'signup' ? 'register' : 'login'}
+        onModeChange={(nextMode) => navigateToAuth(nextMode)}
+        onBack={() => navigateToHome()}
+        onLogin={onLogin}
+      />
+    );
+  }
 
   return (
     <div className="lp-page">
@@ -313,17 +338,16 @@ export default function LandingPage({ onLogin }) {
             <button
               type="button"
               className="lp-btn lp-btn-ghost lp-hide-mobile"
-              onClick={() => setAuthModalOpen(true)}
+              onClick={() => navigateToAuth('login')}
             >
               Sign In
             </button>
             <button
               type="button"
               className="lp-btn lp-btn-primary lp-nav-cta"
-              onClick={() => handleQuickDemoLogin('demo')}
-              disabled={loadingDemo !== null}
+              onClick={() => navigateToAuth('register')}
             >
-              {loadingDemo === 'demo' ? 'Opening...' : 'Open Console'}
+              Sign Up
             </button>
             <button
               type="button"
@@ -358,10 +382,7 @@ export default function LandingPage({ onLogin }) {
             <button
               type="button"
               className="lp-btn lp-btn-outline lp-btn-block"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setAuthModalOpen(true);
-              }}
+              onClick={() => navigateToAuth('login')}
             >
               Sign In
             </button>
@@ -409,7 +430,7 @@ export default function LandingPage({ onLogin }) {
             <button
               type="button"
               className="lp-btn lp-btn-outline lp-btn-lg"
-              onClick={() => setAuthModalOpen(true)}
+              onClick={() => navigateToAuth('login')}
             >
               Sign In
             </button>
@@ -730,7 +751,7 @@ export default function LandingPage({ onLogin }) {
               <button
                 type="button"
                 className="lp-btn lp-btn-link-light"
-                onClick={() => setAuthModalOpen(true)}
+                onClick={() => navigateToAuth('login')}
               >
                 Sign In with Credentials
               </button>
@@ -765,7 +786,8 @@ export default function LandingPage({ onLogin }) {
 
           <div className="lp-footer-col">
             <p className="lp-footer-heading">Account</p>
-            <button type="button" onClick={() => setAuthModalOpen(true)}>Sign In</button>
+            <button type="button" onClick={() => navigateToAuth('login')}>Sign In</button>
+            <button type="button" onClick={() => navigateToAuth('register')}>Create Account</button>
             <button type="button" onClick={() => handleQuickDemoLogin('demo')}>Live Demo</button>
             <button type="button" onClick={() => scrollToSection('hero')}>Back to Top</button>
           </div>
@@ -775,15 +797,6 @@ export default function LandingPage({ onLogin }) {
           <span>&copy; {new Date().getFullYear()} RAM Antivirus. All rights reserved.</span>
         </div>
       </footer>
-
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onLoginSuccess={(user, token) => {
-          setAuthModalOpen(false);
-          onLogin(user, token);
-        }}
-      />
     </div>
   );
 }

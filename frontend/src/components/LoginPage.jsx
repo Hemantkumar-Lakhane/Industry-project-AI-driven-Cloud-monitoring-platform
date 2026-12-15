@@ -1,27 +1,47 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Lock, User, Mail, Building, Eye, EyeOff, Shield, Activity, ShieldCheck, ArrowRight, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
-import { BrandMark } from './SharedComponents';
+import { ArrowLeft, Eye, EyeOff, Loader2 } from 'lucide-react';
+import logoUrl from '../assets/landing/logo.webp';
 import { API_URL } from '../config';
+import './LoginPage.css';
 
-const GOOGLE_CLIENT_ID = "935815727495-8a34omegvgel2s6q99u7kn6t4j2a4o0k.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID =
+  '935815727495-8a34omegvgel2s6q99u7kn6t4j2a4o0k.apps.googleusercontent.com';
 
-const LoginPage = ({ onLogin }) => {
-  const [isRegister, setIsRegister] = useState(false);
-  const [showDemoLogins, setShowDemoLogins] = useState(false);
-  const [gsiRendered, setGsiRendered] = useState(false);
-  const gsiInitializedRef = useRef(false);
-  const [form, setForm] = useState({ 
-    username: '', 
-    password: '', 
-    email: '', 
-    company_name: '', 
-    full_name: '' 
+export default function LoginPage({
+  onLogin,
+  onBack,
+  initialMode = 'login',
+  onModeChange
+}) {
+  const [mode, setMode] = useState(initialMode === 'register' ? 'register' : 'login');
+  const [form, setForm] = useState({
+    username: '',
+    password: '',
+    email: '',
+    company_name: '',
+    full_name: ''
   });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [activeDemo, setActiveDemo] = useState(null);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [gsiReady, setGsiReady] = useState(false);
+  const gsiInitializedRef = useRef(false);
+  const isRegister = mode === 'register';
+
+  useEffect(() => {
+    setMode(initialMode === 'register' ? 'register' : 'login');
+    setError('');
+  }, [initialMode]);
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+    if (onModeChange) {
+      onModeChange(nextMode);
+    }
+  };
 
   const handleGoogleCallback = async (response) => {
     if (!response || !response.credential) return;
@@ -36,7 +56,9 @@ const LoginPage = ({ onLogin }) => {
       localStorage.setItem('user', JSON.stringify(data.user));
       onLogin(data.user, data.token);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Google sign-in failed. Please verify credentials.');
+      setError(
+        err.response?.data?.detail || 'Google sign-in failed. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -44,49 +66,33 @@ const LoginPage = ({ onLogin }) => {
 
   useEffect(() => {
     let checkInterval = null;
-    let observer = null;
-
-    const container = document.getElementById('google-btn-container');
-    if (container) {
-      observer = new MutationObserver(() => {
-        if (container.children.length > 0) {
-          setGsiRendered(true);
-        }
-      });
-      observer.observe(container, { childList: true, subtree: true });
-    }
 
     const renderGoogleBtn = () => {
-      if (window.google?.accounts?.id) {
-        try {
-          if (!gsiInitializedRef.current) {
-            window.google.accounts.id.initialize({
-              client_id: GOOGLE_CLIENT_ID,
-              callback: handleGoogleCallback,
-              auto_select: false
-            });
-            gsiInitializedRef.current = true;
-          }
-          const btnContainer = document.getElementById('google-btn-container');
-          if (btnContainer) {
-            btnContainer.innerHTML = '';
-            window.google.accounts.id.renderButton(btnContainer, {
-              theme: 'outline',
-              size: 'large',
-              width: 360,
-              text: isRegister ? 'signup_with' : 'signin_with',
-              shape: 'rectangular',
-              logo_alignment: 'left'
-            });
-            setTimeout(() => {
-              if (btnContainer.children.length > 0) {
-                setGsiRendered(true);
-              }
-            }, 500);
-          }
-        } catch (err) {
-          console.warn('GSI render error:', err);
+      if (!window.google?.accounts?.id) return;
+      try {
+        if (!gsiInitializedRef.current) {
+          window.google.accounts.id.initialize({
+            client_id: GOOGLE_CLIENT_ID,
+            callback: handleGoogleCallback,
+            auto_select: false
+          });
+          gsiInitializedRef.current = true;
         }
+        const btnContainer = document.getElementById('google-btn-container');
+        if (btnContainer) {
+          btnContainer.innerHTML = '';
+          window.google.accounts.id.renderButton(btnContainer, {
+            theme: 'outline',
+            size: 'large',
+            width: Math.min(344, Math.max(240, btnContainer.clientWidth || 344)),
+            text: isRegister ? 'signup_with' : 'signin_with',
+            shape: 'rectangular',
+            logo_alignment: 'left'
+          });
+          setGsiReady(true);
+        }
+      } catch (err) {
+        console.warn('Google Sign-In render warning:', err);
       }
     };
 
@@ -103,7 +109,6 @@ const LoginPage = ({ onLogin }) => {
 
     return () => {
       if (checkInterval) clearInterval(checkInterval);
-      if (observer) observer.disconnect();
     };
   }, [isRegister]);
 
@@ -113,17 +118,17 @@ const LoginPage = ({ onLogin }) => {
     setLoading(true);
     try {
       if (isRegister) {
-        // Real self-serve enterprise company onboarding
-        const cleanName = (form.full_name && form.full_name.trim().toLowerCase() !== form.password.trim().toLowerCase() && !form.full_name.toLowerCase().includes('password'))
-          ? form.full_name.trim()
-          : `${form.company_name.trim()} Admin`;
+        const companyName = form.company_name.trim();
+        const email = form.email.trim();
+        const cleanName = form.full_name.trim() || `${companyName} Admin`;
+        const username = form.username.trim() || email.split('@')[0];
 
         const res = await axios.post(`${API_URL}/auth/register-company`, {
-          company_name: form.company_name.trim(),
+          company_name: companyName,
           admin_name: cleanName,
-          email: form.email.trim(),
+          email,
           password: form.password,
-          username: form.username || form.email.split('@')[0]
+          username
         });
         const data = res.data.data;
         localStorage.setItem('token', data.token);
@@ -132,7 +137,7 @@ const LoginPage = ({ onLogin }) => {
         onLogin(data.user, data.token);
       } else {
         const res = await axios.post(`${API_URL}/auth/login`, {
-          username: form.username, 
+          username: form.username.trim(),
           password: form.password
         });
         const data = res.data.data;
@@ -141,312 +146,202 @@ const LoginPage = ({ onLogin }) => {
         onLogin(data.user, data.token);
       }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Authentication failed. Please verify credentials.');
+      setError(
+        err.response?.data?.detail ||
+          (isRegister
+            ? 'Could not create your account. Please check your details.'
+            : 'Invalid username or password.')
+      );
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  const demoLogin = async (roleName, username, password) => {
-    setActiveDemo(roleName);
-    setForm(f => ({ ...f, username, password }));
-    setLoading(true);
+  const handleDemoLogin = async () => {
+    setDemoLoading(true);
     setError('');
     try {
-      const res = await axios.post(`${API_URL}/auth/login`, { username, password });
+      const res = await axios.post(`${API_URL}/auth/login`, {
+        username: 'demo',
+        password: 'demo123'
+      });
       const data = res.data.data;
       localStorage.setItem('token', data.token);
       localStorage.setItem('user', JSON.stringify(data.user));
       onLogin(data.user, data.token);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Sign in failed');
+      setError(err.response?.data?.detail || 'Unable to open demo workspace.');
+    } finally {
+      setDemoLoading(false);
     }
-    setLoading(false);
-    setActiveDemo(null);
   };
 
   return (
-    <div className="login-page">
-      <div className="login-container animate-fade-in">
-        <div className="login-header">
-          <div className="login-brand-wrapper">
-            <BrandMark size={76} />
-          </div>
-          <h1>RAM Antivirus</h1>
-          <p className="login-subtitle">Cloud Workload Security & Posture Platform</p>
+    <div className="auth-page">
+      <header className="auth-topbar">
+        {onBack ? (
+          <button type="button" className="auth-back-btn" onClick={onBack}>
+            <ArrowLeft size={16} />
+            <span>Home</span>
+          </button>
+        ) : (
+          <span />
+        )}
+      </header>
+
+      <main className="auth-main">
+        <div className="auth-brand">
+          <img src={logoUrl} alt="RAM Antivirus" width="36" height="24" />
+          <span>RAM Antivirus</span>
         </div>
 
-        <form onSubmit={handleSubmit} className="login-form">
-          <div className="login-form-title-wrap">
-            <h2>{isRegister ? 'Register Organization' : 'Enterprise Sign In'}</h2>
-            <p className="login-form-desc">
-              {isRegister ? 'Set up your cloud security workspace' : 'Enter your organization credentials'}
-            </p>
-          </div>
-
-          {error && (
-            <div className="login-error animate-fade-in">
-              <span>{error}</span>
-            </div>
-          )}
-
-          {isRegister ? (
-            <>
-              <div className="form-group">
-                <Building size={16} className="form-icon" />
-                <input
-                  type="text"
-                  name="company_name"
-                  autoComplete="organization"
-                  placeholder="Organization / Company Name (e.g. Acme Cloud)"
-                  value={form.company_name}
-                  onChange={e => setForm({ ...form, company_name: e.target.value })}
-                  required
-                  autoFocus
-                />
-              </div>
-
-              <div className="form-group">
-                <User size={16} className="form-icon" />
-                <input
-                  type="text"
-                  name="full_name"
-                  autoComplete="name"
-                  placeholder="Administrator Full Name (e.g. Hemant Lakhane)"
-                  value={form.full_name}
-                  onChange={e => setForm({ ...form, full_name: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <Mail size={16} className="form-icon" />
-                <input
-                  type="email"
-                  name="email"
-                  autoComplete="email"
-                  placeholder="Work Business Email"
-                  value={form.email}
-                  onChange={e => setForm({ ...form, email: e.target.value })}
-                  required
-                />
-              </div>
-
-              <div className="form-group">
-                <Lock size={16} className="form-icon" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  autoComplete="new-password"
-                  placeholder="Master Security Password (min 6 characters)"
-                  value={form.password}
-                  onChange={e => setForm({ ...form, password: e.target.value })}
-                  required
-                />
-                <button
-                  type="button"
-                  className="toggle-pass"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="form-group">
-                <User size={16} className="form-icon" />
-                <input
-                  type="text"
-                  placeholder="Username or Email"
-                  value={form.username}
-                  onChange={e => setForm({ ...form, username: e.target.value })}
-                  required
-                  autoFocus
-                />
-              </div>
-
-              <div className="form-group">
-                <Lock size={16} className="form-icon" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="Password"
-                  value={form.password}
-                  onChange={e => setForm({ ...form, password: e.target.value })}
-                  required
-                />
-                <button
-                  type="button"
-                  className="toggle-pass"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </>
-          )}
-
-          <button type="submit" className="login-btn-primary" disabled={loading}>
-            {loading && !activeDemo ? (
-              <>
-                <Loader2 size={16} className="animate-spin" /> Authenticating...
-              </>
-            ) : (
-              <>
-                {isRegister ? 'Create Organization & Connect Cloud' : 'Sign In'} <ArrowRight size={15} />
-              </>
-            )}
-          </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', margin: '14px 0', gap: '10px' }}>
-            <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-subtle)' }} />
-            <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 600, letterSpacing: '0.5px' }}>
-              OR SIGN IN WITH ENTERPRISE IDENTITY
-            </span>
-            <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-subtle)' }} />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
-            {/* Google Identity Services Container - visible only when Google's SDK successfully injected the official button */}
-            <div
-              id="google-btn-container"
-              style={{
-                minHeight: gsiRendered ? '44px' : '0px',
-                display: gsiRendered ? 'flex' : 'none',
-                justifyContent: 'center',
-                width: '100%'
-              }}
-            />
-
-            {/* Custom Google Branded Fallback Button - shown ONLY when GSI iframe is not rendered */}
-            {!gsiRendered && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.google?.accounts?.id) {
-                    try {
-                      window.google.accounts.id.prompt((notification) => {
-                        if (notification.isNotDisplayed()) {
-                          const reason = notification.getNotDisplayedReason();
-                          setError(`Google Sign-In prompt blocked by Google OAuth policy (${reason}). Please verify that '${window.location.origin}' is added to 'Authorised JavaScript origins' in Google Cloud Console.`);
-                        }
-                      });
-                    } catch (err) {
-                      setError(`Google OAuth error: Please verify that '${window.location.origin}' is added to 'Authorised JavaScript origins' in Google Cloud Console.`);
-                    }
-                  } else {
-                    setError(`Google Identity Services is initializing. Please ensure '${window.location.origin}' is registered in Google Cloud Console.`);
-                  }
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '10px',
-                  width: '100%',
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  border: '1px solid var(--border-subtle, #e2e8f0)',
-                  backgroundColor: 'var(--surface-primary, #ffffff)',
-                  color: 'var(--text-primary, #1e293b)',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.05)'
-                }}
-              >
-                <svg width="18" height="18" viewBox="0 0 24 24">
-                  <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                  <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                  <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-                  <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-                </svg>
-                <span>{isRegister ? 'Sign up with Google' : 'Sign in with Google'}</span>
-              </button>
-            )}
-
-
-          </div>
-
-          <div className="toggle-mode">
-            <span>{isRegister ? 'Already have an organization workspace?' : "Need to onboard a new organization?"}</span>
+        <section className="auth-card" aria-label={isRegister ? 'Create Account' : 'Sign In'}>
+          <div className="auth-tabs" role="tablist">
             <button
               type="button"
-              onClick={() => { setIsRegister(!isRegister); setError(''); }}
-              className="toggle-mode-btn"
+              role="tab"
+              aria-selected={!isRegister}
+              className={`auth-tab ${!isRegister ? 'is-active' : ''}`}
+              onClick={() => switchMode('login')}
             >
-              {isRegister ? 'Sign In' : 'Register Organization'}
+              Sign In
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isRegister}
+              className={`auth-tab ${isRegister ? 'is-active' : ''}`}
+              onClick={() => switchMode('register')}
+            >
+              Create Account
             </button>
           </div>
 
-          {!isRegister && (
-            <div style={{
-              marginTop: '14px',
-              padding: '12px 14px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-subtle, #e2e8f0)',
-              backgroundColor: 'var(--surface-muted, #f8fafc)',
-              fontSize: '12px',
-              color: 'var(--text-secondary, #475569)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <span style={{ fontWeight: 700, color: 'var(--text-primary, #0f172a)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Shield size={13} style={{ color: 'var(--accent-orange, #f06a1a)' }} />
-                  Evaluation &amp; Admin Test Credentials
-                </span>
-                <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)' }}>Click to auto-login</span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                {[
-                  { label: 'Super Admin', user: 'superadmin', pass: 'RamSuperAdmin!2026#' },
-                  { label: 'Tenant Admin', user: 'admin', pass: 'admin123' },
-                  { label: 'Analyst', user: 'analyst1', pass: 'analyst123' }
-                ].map((cred) => (
-                  <div
-                    key={cred.user}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '6px 8px',
-                      borderRadius: '6px',
-                      backgroundColor: 'var(--surface-card, #ffffff)',
-                      border: '1px solid var(--border-subtle, #e2e8f0)'
-                    }}
-                  >
-                    <div>
-                      <strong style={{ color: 'var(--text-primary, #0f172a)' }}>{cred.label}:</strong>{' '}
-                      <code style={{ fontFamily: 'monospace' }}>{cred.user}</code> /{' '}
-                      <code style={{ fontFamily: 'monospace' }}>{cred.pass}</code>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={() => demoLogin(cred.label, cred.user, cred.pass)}
-                      style={{
-                        padding: '3px 9px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        borderRadius: '5px',
-                        border: 'none',
-                        backgroundColor: 'var(--accent-orange, #f06a1a)',
-                        color: '#ffffff',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      {activeDemo === cred.label && loading ? 'Signing in...' : 'Use'}
-                    </button>
-                  </div>
-                ))}
-              </div>
+          <h1 className="auth-title">{isRegister ? 'Create account' : 'Sign in'}</h1>
+
+          <div className={`auth-google-wrap ${gsiReady ? 'is-ready' : ''}`}>
+            <div id="google-btn-container" className="auth-google-btn" />
+          </div>
+
+          {gsiReady && (
+            <div className="auth-divider">
+              <span>or</span>
             </div>
           )}
-        </form>
-      </div>
+
+          {error && (
+            <div className="auth-error" role="alert">
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="auth-form">
+            {isRegister ? (
+              <>
+                <div className="auth-field">
+                  <label htmlFor="auth-company">Organization</label>
+                  <input
+                    id="auth-company"
+                    type="text"
+                    required
+                    placeholder="Company name"
+                    value={form.company_name}
+                    onChange={(e) => setForm((f) => ({ ...f, company_name: e.target.value }))}
+                  />
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="auth-fullname">Full name</label>
+                  <input
+                    id="auth-fullname"
+                    type="text"
+                    required
+                    placeholder="Your name"
+                    value={form.full_name}
+                    onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+                  />
+                </div>
+
+                <div className="auth-field">
+                  <label htmlFor="auth-email">Work email</label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@company.com"
+                    value={form.email}
+                    onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="auth-field">
+                <label htmlFor="auth-username">Username or email</label>
+                <input
+                  id="auth-username"
+                  type="text"
+                  required
+                  autoComplete="username"
+                  placeholder="Enter username"
+                  value={form.username}
+                  onChange={(e) => setForm((f) => ({ ...f, username: e.target.value }))}
+                />
+              </div>
+            )}
+
+            <div className="auth-field">
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth-password-wrap">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={isRegister ? 6 : 1}
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
+                  placeholder="••••••••"
+                  value={form.password}
+                  onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                />
+                <button
+                  type="button"
+                  className="auth-eye-btn"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="auth-submit-btn" disabled={loading || demoLoading}>
+              {loading ? (
+                <>
+                  <Loader2 size={16} className="auth-spin" />
+                  <span>{isRegister ? 'Creating...' : 'Signing in...'}</span>
+                </>
+              ) : (
+                <span>{isRegister ? 'Create Account' : 'Sign In'}</span>
+              )}
+            </button>
+          </form>
+
+          {!isRegister && (
+            <button
+              type="button"
+              className="auth-demo-btn"
+              onClick={handleDemoLogin}
+              disabled={loading || demoLoading}
+            >
+              {demoLoading ? 'Opening demo...' : 'Continue with demo workspace'}
+            </button>
+          )}
+        </section>
+      </main>
+
+      <footer className="auth-footer">
+        &copy; {new Date().getFullYear()} RAM Antivirus
+      </footer>
     </div>
   );
-};
-
-export default LoginPage;
+}
