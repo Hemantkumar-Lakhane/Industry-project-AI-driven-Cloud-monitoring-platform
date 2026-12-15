@@ -23,9 +23,11 @@ import {
   Sun,
   Moon,
   ShieldCheck,
-  Eye
+  Eye,
+  Menu,
+  X
 } from 'lucide-react';
-import logoUrl from './assets/LOGO.png';
+import logoUrl from './assets/landing/logo.webp';
 import LoginPage from './components/LoginPage';
 import LandingPage from './components/LandingPage';
 import OverviewTab from './components/OverviewTab';
@@ -78,6 +80,7 @@ const App = () => {
   const [activeTab, setActiveTab] = useState('overview');
   const [showLanding, setShowLanding] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [data, setData] = useState({ summary: null, events: [], cspm: [], ciem: [] });
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
@@ -603,11 +606,27 @@ const App = () => {
 
   return (
     <div className={`figma-app-container ${theme === 'dark' ? 'theme-dark' : ''}`}>
+      {mobileMenuOpen && (
+        <div
+          className="mobile-sidebar-backdrop"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* 1. LEFT SIDEBAR (EXACT 240px FIGMA SPEC) */}
-      <aside className={`figma-sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+      <aside className={`figma-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div className="figma-sidebar-brand">
           <img src={logoUrl} alt="RAM Antivirus Shield" />
           {!sidebarCollapsed && <span>RAM Antivirus</span>}
+          <button
+            type="button"
+            className="mobile-sidebar-close"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
         </div>
 
 
@@ -621,6 +640,7 @@ const App = () => {
                 className={`figma-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.id);
+                  setMobileMenuOpen(false);
                   if (tab.id === 'alerts') setSelectedCategoryFilter('All');
                 }}
                 title={sidebarCollapsed ? tab.label : undefined}
@@ -641,6 +661,7 @@ const App = () => {
                 className={`figma-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.id);
+                  setMobileMenuOpen(false);
                   if (tab.id === 'alerts') setSelectedCategoryFilter('All');
                 }}
                 title={sidebarCollapsed ? tab.label : undefined}
@@ -777,6 +798,14 @@ const App = () => {
       <div className="figma-main-layout">
         {/* TOP HEADER (SEARCH + USER CHIP + LIGHT/DARK TOGGLE) */}
         <header className="figma-top-header">
+          <button
+            type="button"
+            className="mobile-sidebar-toggle"
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+          >
+            <Menu size={20} />
+          </button>
           <div className="figma-header-search" style={{ position: 'relative' }}>
             <Search size={15} style={{ color: 'var(--text-tertiary)' }} />
             <input

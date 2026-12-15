@@ -1,20 +1,44 @@
+import bruteForceImg from '../assets/threats/brute-force.webp';
+import dataExfiltrationImg from '../assets/threats/data-exfiltration.webp';
+import privilegeEscalationImg from '../assets/threats/privilege-escalation.webp';
+import malwareRansomwareImg from '../assets/threats/malware-ransomware.webp';
+import networkScanningImg from '../assets/threats/network-scanning.webp';
+import bolaSsrfImg from '../assets/threats/bola-ssrf.webp';
+import accountTakeoverImg from '../assets/threats/account-takeover.webp';
+import defenseTamperingImg from '../assets/threats/defense-tampering.webp';
+import suspiciousApiImg from '../assets/threats/suspicious-api.webp';
+import containerK8sImg from '../assets/threats/container-k8s.webp';
+import serverlessAbuseImg from '../assets/threats/serverless-abuse.webp';
+import cryptominingImg from '../assets/threats/cryptomining.webp';
+import databaseAttacksImg from '../assets/threats/database-attacks.webp';
+import cloudMisconfigImg from '../assets/threats/cloud-misconfig.webp';
+import supplyChainImg from '../assets/threats/supply-chain.webp';
+import ddosImg from '../assets/threats/ddos.webp';
+
+const ENGINE_GROUPS = [
+  { key: 'account', label: 'Account & Identity' },
+  { key: 'data', label: 'Data & Infrastructure' },
+  { key: 'apps', label: 'Apps & Supply Chain' },
+  { key: 'network', label: 'Network & Malware' },
+];
+
 const ATTACK_CATEGORIES_CATALOG = [
-  { key: 'brute_force', name: 'Brute Force & Credential Stuffing', tactic: 'Initial Access', detectorId: 'DET-BF-01', telemetry: 'Cloud Workload & Host Telemetry', tacticColor: '#3b82f6' },
-  { key: 'data_exfiltration', name: 'Data Exfiltration (S3/Web)', tactic: 'Exfiltration', detectorId: 'DET-EX-02', telemetry: 'AWS S3 Access & VPC Flow', tacticColor: '#ef4444' },
-  { key: 'iam_privilege_escalation', name: 'IAM Privilege Escalation', tactic: 'Privilege Escalation', detectorId: 'DET-PE-03', telemetry: 'CloudTrail IAM Events', tacticColor: '#8b5cf6' },
-  { key: 'malware_ransomware', name: 'Malware & Ransomware', tactic: 'Impact', detectorId: 'DET-RW-04', telemetry: 'Auditd Syscalls & FIM', tacticColor: '#ef4444' },
-  { key: 'network_scanning', name: 'Network Port Scanning', tactic: 'Discovery', detectorId: 'DET-NS-05', telemetry: 'VPC Flow Logs & Security Groups', tacticColor: '#0ea5e9' },
-  { key: 'bola_ssrf', name: 'BOLA & SSRF Exploitation', tactic: 'Initial Access', detectorId: 'DET-API-06', telemetry: 'AWS WAF & ALB HTTP Logs', tacticColor: '#3b82f6' },
-  { key: 'account_takeover', name: 'Account Takeover (ATO)', tactic: 'Credential Access', detectorId: 'DET-ATO-07', telemetry: 'Cognito & Okta Auth Events', tacticColor: '#f59e0b' },
-  { key: 'defense_tampering', name: 'Defense & Log Tampering', tactic: 'Defense Evasion', detectorId: 'DET-DT-08', telemetry: 'CloudTrail StopLogging', tacticColor: '#f59e0b' },
-  { key: 'suspicious_api_activity', name: 'CloudTrail Anomalous API', tactic: 'Defense Evasion', detectorId: 'DET-API-09', telemetry: 'Cloud Behavioral Anomaly Engine', tacticColor: '#8b5cf6' },
-  { key: 'container_k8s', name: 'Container & K8s Threats', tactic: 'Execution', detectorId: 'DET-K8S-10', telemetry: 'K8s Audit & Containerd', tacticColor: '#8b5cf6' },
-  { key: 'serverless_abuse', name: 'Serverless Function Abuse', tactic: 'Execution', detectorId: 'DET-LAM-11', telemetry: 'AWS Lambda Concurrency Logs', tacticColor: '#8b5cf6' },
-  { key: 'cryptomining', name: 'Hostile Cryptomining', tactic: 'Impact', detectorId: 'DET-MIN-12', telemetry: 'EC2 CPU & Network Egress', tacticColor: '#ef4444' },
-  { key: 'database_attacks', name: 'Database SQLi & Ransom', tactic: 'Collection', detectorId: 'DET-DB-13', telemetry: 'RDS Audit & Proxy Logs', tacticColor: '#f59e0b' },
-  { key: 'cloud_misconfiguration', name: 'Cloud Misconfiguration (CSPM)', tactic: 'Reconnaissance', detectorId: 'DET-CFG-14', telemetry: 'AWS Config & Resource Graph', tacticColor: '#0ea5e9' },
-  { key: 'supply_chain', name: 'Supply Chain & CI/CD', tactic: 'Initial Access', detectorId: 'DET-SC-15', telemetry: 'Pipeline Runners & Webhooks', tacticColor: '#3b82f6' },
-  { key: 'ddos', name: 'Distributed Denial of Service', tactic: 'Impact', detectorId: 'DET-DOS-16', telemetry: 'CloudFront & Shield Telemetry', tacticColor: '#ef4444' },
+  { key: 'brute_force', group: 'account', name: 'Brute Force & Credential Stuffing', tactic: 'Initial Access', detectorId: 'DET-BF-01', telemetry: 'Login & host activity', tacticColor: '#3b82f6', image: bruteForceImg },
+  { key: 'account_takeover', group: 'account', name: 'Account Takeover (ATO)', tactic: 'Credential Access', detectorId: 'DET-ATO-07', telemetry: 'Sign-in & session events', tacticColor: '#f59e0b', image: accountTakeoverImg },
+  { key: 'iam_privilege_escalation', group: 'account', name: 'IAM Privilege Escalation', tactic: 'Privilege Escalation', detectorId: 'DET-PE-03', telemetry: 'Account & IAM changes', tacticColor: '#8b5cf6', image: privilegeEscalationImg },
+  { key: 'suspicious_api_activity', group: 'account', name: 'CloudTrail Anomalous API', tactic: 'Defense Evasion', detectorId: 'DET-API-09', telemetry: 'Cloud API activity', tacticColor: '#8b5cf6', image: suspiciousApiImg },
+  { key: 'cloud_misconfiguration', group: 'data', name: 'Cloud Misconfiguration (CSPM)', tactic: 'Reconnaissance', detectorId: 'DET-CFG-14', telemetry: 'Cloud config & settings', tacticColor: '#0ea5e9', image: cloudMisconfigImg },
+  { key: 'data_exfiltration', group: 'data', name: 'Data Exfiltration (S3/Web)', tactic: 'Exfiltration', detectorId: 'DET-EX-02', telemetry: 'Storage & outbound traffic', tacticColor: '#ef4444', image: dataExfiltrationImg },
+  { key: 'database_attacks', group: 'data', name: 'Database SQLi & Ransom', tactic: 'Collection', detectorId: 'DET-DB-13', telemetry: 'Database access logs', tacticColor: '#f59e0b', image: databaseAttacksImg },
+  { key: 'defense_tampering', group: 'data', name: 'Defense & Log Tampering', tactic: 'Defense Evasion', detectorId: 'DET-DT-08', telemetry: 'Logging & trail status', tacticColor: '#f59e0b', image: defenseTamperingImg },
+  { key: 'bola_ssrf', group: 'apps', name: 'BOLA & SSRF Exploitation', tactic: 'Initial Access', detectorId: 'DET-API-06', telemetry: 'Web & API requests', tacticColor: '#3b82f6', image: bolaSsrfImg },
+  { key: 'container_k8s', group: 'apps', name: 'Container & K8s Threats', tactic: 'Execution', detectorId: 'DET-K8S-10', telemetry: 'Container & cluster logs', tacticColor: '#8b5cf6', image: containerK8sImg },
+  { key: 'serverless_abuse', group: 'apps', name: 'Serverless Function Abuse', tactic: 'Execution', detectorId: 'DET-LAM-11', telemetry: 'Cloud function activity', tacticColor: '#8b5cf6', image: serverlessAbuseImg },
+  { key: 'supply_chain', group: 'apps', name: 'Supply Chain & CI/CD', tactic: 'Initial Access', detectorId: 'DET-SC-15', telemetry: 'Build & deploy pipelines', tacticColor: '#3b82f6', image: supplyChainImg },
+  { key: 'network_scanning', group: 'network', name: 'Network Port Scanning', tactic: 'Discovery', detectorId: 'DET-NS-05', telemetry: 'Network & firewall logs', tacticColor: '#0ea5e9', image: networkScanningImg },
+  { key: 'ddos', group: 'network', name: 'Distributed Denial of Service', tactic: 'Impact', detectorId: 'DET-DOS-16', telemetry: 'Edge & traffic spikes', tacticColor: '#ef4444', image: ddosImg },
+  { key: 'cryptomining', group: 'network', name: 'Hostile Cryptomining', tactic: 'Impact', detectorId: 'DET-MIN-12', telemetry: 'Server CPU & egress', tacticColor: '#ef4444', image: cryptominingImg },
+  { key: 'malware_ransomware', group: 'network', name: 'Malware & Ransomware', tactic: 'Impact', detectorId: 'DET-RW-04', telemetry: 'Files & process activity', tacticColor: '#ef4444', image: malwareRansomwareImg },
 ];
 
 import { ErrorBoundary } from './SharedComponents';
@@ -1151,21 +1175,32 @@ const OverviewTab = ({
           </div>
           <button
             className="figma-btn-secondary"
-            style={{ fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            style={{
+              fontSize: '12.5px',
+              fontWeight: 600,
+              padding: '8px 16px',
+              borderRadius: '8px',
+              backgroundColor: '#0f172a',
+              color: '#ffffff',
+              border: '1px solid #0f172a',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              cursor: 'pointer'
+            }}
             onClick={() => onNavigateTab && onNavigateTab('alerts')}
           >
             <span>View All Findings in Alerts</span>
-            <ArrowRight size={13} />
+            <ArrowRight size={14} />
           </button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(255px, 1fr))', gap: '12px' }}>
-          {ATTACK_CATEGORIES_CATALOG.map((cat) => {
-            const catCount = findings.filter(f => {
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '26px' }}>
+          {ENGINE_GROUPS.map((grp) => {
+            const groupCats = ATTACK_CATEGORIES_CATALOG.filter((c) => c.group === grp.key);
+            const getCatCount = (cat) => findings.filter(f => {
               const fCat = (f.attack_category || '').toLowerCase().replace(/[^a-z0-9]/g, '');
               const cKey = cat.key.toLowerCase().replace(/[^a-z0-9]/g, '');
-              
-              // 1. Direct key match (primary source of truth)
               if (fCat === cKey) return true;
               if (cat.key === 'iam_privilege_escalation' && (fCat === 'ciem' || fCat.includes('ciem') || fCat.includes('privilege'))) return true;
               if (cat.key === 'cloud_misconfiguration' && (fCat === 'cspm' || fCat.includes('cspm') || fCat.includes('misconfig'))) return true;
@@ -1176,132 +1211,223 @@ const OverviewTab = ({
               if (cat.key === 'cryptomining' && (fCat.includes('crypto') || fCat.includes('mining'))) return true;
               if (cat.key === 'data_exfiltration' && fCat.includes('exfil')) return true;
               if (cat.key === 'defense_tampering' && (fCat.includes('tamper') || fCat.includes('logging'))) return true;
-              
-              // 2. Fallback to finding ID prefix if category is missing or generic
               const fId = (f.finding_id || '').toUpperCase();
               if (cat.key === 'cloud_misconfiguration' && (fId.startsWith('FIND-CSPM') || fId.startsWith('CSPM-'))) return true;
               if (cat.key === 'iam_privilege_escalation' && (fId.startsWith('FIND-CIEM') || fId.startsWith('CIEM-'))) return true;
               if (cat.key === 'brute_force' && fId.startsWith('FIND-BRUT')) return true;
               if (cat.key === 'suspicious_api_activity' && fId.startsWith('FIND-API')) return true;
-              
               return false;
             }).length;
 
+            const groupAlertTotal = groupCats.reduce((sum, c) => sum + getCatCount(c), 0);
+
             return (
-              <div
-                key={cat.key}
-                style={{
-                  padding: '13px 15px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--surface-card)',
-                  border: catCount > 0 ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid var(--border-subtle)',
-                  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.03)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '8px',
-                  cursor: 'default'
-                }}
-              >
-                {/* Top header row: tactic & engine ID */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{
-                    fontSize: '10px',
-                    fontWeight: 600,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.4px',
-                    color: 'var(--text-tertiary)'
-                  }}>
-                    {cat.tactic}
-                  </span>
-                  <code style={{
-                    fontSize: '10px',
-                    fontFamily: 'monospace',
-                    fontWeight: 500,
-                    padding: '1px 5px',
-                    borderRadius: '4px',
-                    backgroundColor: 'var(--surface-sunken)',
-                    color: 'var(--text-secondary)',
-                    border: '1px solid var(--border-subtle)'
-                  }}>
-                    {cat.detectorId}
-                  </code>
-                </div>
-
-                {/* Engine Name */}
-                <div style={{
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  color: 'var(--text-primary)',
-                  lineHeight: 1.35,
-                  minHeight: '34px'
-                }}>
-                  {cat.name}
-                </div>
-
-                {/* Telemetry Sensor Label */}
-                <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <span>Sensor:</span>
-                  <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{cat.telemetry}</span>
-                </div>
-
-                {/* Bottom status & interaction */}
+              <div key={grp.key}>
                 <div style={{
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  paddingTop: '8px',
-                  marginTop: 'auto',
-                  borderTop: '1px solid var(--border-subtle)'
+                  marginBottom: '12px',
+                  paddingBottom: '8px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  gap: '10px'
                 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{
+                      width: '6px',
+                      height: '6px',
+                      borderRadius: '50%',
+                      backgroundColor: groupAlertTotal > 0 ? '#dc2626' : '#94a3b8',
+                      flexShrink: 0
+                    }} />
+                    <h4 style={{
+                      fontSize: '13.5px',
+                      fontWeight: 700,
+                      color: 'var(--text-primary)',
+                      margin: 0,
+                      letterSpacing: '-0.1px'
+                    }}>
+                      {grp.label}
+                    </h4>
+                    <span style={{
+                      fontSize: '11.5px',
+                      color: 'var(--text-tertiary)',
+                      fontWeight: 500
+                    }}>
+                      ({groupCats.length})
+                    </span>
+                  </div>
+                  <span style={{
+                    fontSize: '11px',
+                    fontWeight: 600,
+                    padding: '2px 9px',
+                    borderRadius: '999px',
+                    color: groupAlertTotal > 0 ? '#b42318' : '#027a48',
+                    backgroundColor: groupAlertTotal > 0 ? '#fef3f2' : '#ecfdf3',
+                    border: groupAlertTotal > 0 ? '1px solid #fecdca' : '1px solid #a6f4c5'
+                  }}>
+                    {groupAlertTotal > 0 ? `${groupAlertTotal} Active Alert${groupAlertTotal > 1 ? 's' : ''}` : 'All Clear'}
+                  </span>
+                </div>
+
+                <div className="overview-engines-grid">
+                  {groupCats.map((cat) => {
+                    const catCount = getCatCount(cat);
+                    return (
+              <div
+                key={cat.key}
+                className={`overview-engine-card${catCount > 0 ? ' has-alert' : ''}`}
+                style={{
+                  borderRadius: '12px',
+                  backgroundColor: 'var(--surface-card)',
+                  border: catCount > 0 ? '1px solid rgba(220, 38, 38, 0.35)' : '1px solid var(--border-subtle)',
+                  boxShadow: catCount > 0
+                    ? '0 4px 14px rgba(220, 38, 38, 0.08)'
+                    : '0 1px 3px rgba(15, 23, 42, 0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  overflow: 'hidden',
+                  cursor: 'default'
+                }}
+              >
+                {/* Illustration preview header */}
+                <div style={{
+                  width: '100%',
+                  aspectRatio: '16 / 9',
+                  backgroundColor: catCount > 0 ? '#fef2f2' : '#f8fafc',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  overflow: 'hidden',
+                  position: 'relative'
+                }}>
+                  <img
+                    src={cat.image}
+                    alt={cat.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="overview-engine-img"
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'cover',
+                      display: 'block'
+                    }}
+                  />
+                </div>
+
+                {/* Card content */}
+                <div style={{
+                  padding: '13px 14px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  flex: 1
+                }}>
+                  {/* Top header row: calm neutral tactic label */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{
+                      fontSize: '10px',
+                      fontWeight: 600,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px',
+                      color: 'var(--text-secondary)',
+                      backgroundColor: 'var(--surface-muted)',
+                      border: '1px solid var(--border-subtle)',
+                      padding: '2px 8px',
+                      borderRadius: '6px'
+                    }}>
+                      {cat.tactic}
+                    </span>
+                  </div>
+
+                  {/* Engine Name */}
+                  <div style={{
+                    fontSize: '13.5px',
+                    fontWeight: 600,
+                    color: 'var(--text-primary)',
+                    lineHeight: 1.35,
+                    minHeight: '36px'
+                  }}>
+                    {cat.name}
+                  </div>
+
+                  {/* Data source label */}
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                    <span>Monitors:</span>
+                    <span style={{ color: 'var(--text-secondary)', fontWeight: 500 }}>{cat.telemetry}</span>
+                  </div>
+
+                  {/* Bottom status & interaction */}
+                  <div
+                    className="overview-engine-footer"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      paddingTop: '10px',
+                      marginTop: 'auto',
+                      borderTop: '1px solid var(--border-subtle)'
+                    }}
+                  >
                   {catCount > 0 ? (
                     <span style={{
                       fontSize: '11px',
-                      fontWeight: 600,
-                      color: '#dc2626',
+                      fontWeight: 700,
+                      color: '#b42318',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
-                      backgroundColor: 'rgba(239, 68, 68, 0.08)',
-                      padding: '2px 7px',
-                      borderRadius: '4px',
-                      border: '1px solid rgba(239, 68, 68, 0.2)'
+                      backgroundColor: '#fef3f2',
+                      padding: '3px 8px',
+                      borderRadius: '999px',
+                      border: '1px solid #fecdca'
                     }}>
-                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#ef4444' }} />
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#dc2626' }} />
                       {catCount} Active Alert{catCount > 1 ? 's' : ''}
                     </span>
                   ) : (
                     <span style={{
-                      fontSize: '11px',
+                      fontSize: '11.5px',
                       fontWeight: 500,
                       color: 'var(--text-secondary)',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '5px'
+                      gap: '6px'
                     }}>
-                      <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-                      Baseline Clean · {totalEventVolume || 50} verified
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#12b76a' }} />
+                      All Clear
                     </span>
                   )}
                   <button
                     type="button"
-                    onClick={() => onNavigateTab && onNavigateTab('alerts', cat.key)}
+                    className="overview-engine-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNavigateTab && onNavigateTab('alerts', cat.key);
+                    }}
                     style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: '2px 6px',
-                      borderRadius: '4px',
+                      background: catCount > 0 ? '#dc2626' : '#ffffff',
+                      border: catCount > 0 ? '1px solid #dc2626' : '1px solid var(--border-strong)',
+                      padding: '5px 10px',
+                      borderRadius: '6px',
                       fontSize: '11.5px',
-                      color: 'var(--accent-orange)',
+                      color: catCount > 0 ? '#ffffff' : 'var(--text-primary)',
                       fontWeight: 600,
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '3px',
+                      gap: '4px',
                       cursor: 'pointer'
                     }}
                     title={`Inspect ${cat.name} in Alerts & Incidents`}
                   >
-                    Inspect →
+                    {catCount > 0 ? 'Investigate →' : 'Inspect →'}
                   </button>
+                </div>
+                </div>
+              </div>
+                    );
+                  })}
                 </div>
               </div>
             );
