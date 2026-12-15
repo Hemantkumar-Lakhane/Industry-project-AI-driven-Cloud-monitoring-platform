@@ -182,11 +182,11 @@ multi-framework compliance reporting, unified risk calculation, and automated in
 
 ---
 
-### 🔐 Authentication & Role-Based Access Control (RBAC)
+### Authentication & Role-Based Access Control (RBAC)
 
 Certain administrative and privileged endpoints require JWT Bearer authentication:
 - **Obtain a Token:** Call `POST /api/auth/login` with your credentials (e.g., `admin` / `admin123`).
-- **Authorize in Swagger:** Click the **Authorize** 🔓 button at the top right of this documentation and paste your token in the **Value** box.
+- **Authorize in Swagger:** Click the **Authorize** button at the top right of this documentation and paste your token in the **Value** box.
 - **Role Hierarchy:**
   - **`admin`**: Full access to all endpoints, user management, alert dispatch, and remediation playbooks.
   - **`analyst`**: Access to dashboards, telemetry analysis, ML benchmarking, compliance, attack simulation, and risk scoring.
@@ -194,8 +194,8 @@ Certain administrative and privileged endpoints require JWT Bearer authenticatio
 
 ---
 
-### ☁️ Integration Modes & Fallbacks
-- **Wazuh SIEM:** Analyzes alerts from `/var/ossec/logs/alerts/alerts.json` when present. If unavailable, seamlessly falls back to high-fidelity synthetic telemetry simulation.
+### Integration Modes & Fallbacks
+- **Wazuh SIEM:** Analyzes alerts from `/var/ossec/logs/alerts/alerts.json` when present. If unavailable, falls back to synthetic telemetry simulation.
 - **LocalStack AWS:** When running locally (`http://localhost:4566`), scans emulated S3 and IAM resources via `boto3`. When offline, derives findings from audit event logs.
 """,
     openapi_tags=tags_metadata
@@ -662,7 +662,7 @@ Authenticate user credentials and receive a signed JSON Web Token (JWT) Bearer a
 ### Usage in Swagger UI:
 1. Call this endpoint with valid credentials (`admin` / `admin123` or `analyst1` / `analyst123`).
 2. Copy the `token` string from the response.
-3. Click the **Authorize** 🔓 button at the top right of the Swagger UI.
+3. Click the **Authorize** button at the top right of the Swagger UI.
 4. Paste the token into the **Value** field and click **Authorize**.
 """,
     response_description="JWT access token, token type, expiry duration (in seconds), and authenticated user details.",

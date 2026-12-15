@@ -192,7 +192,7 @@ export default function LiveThreatSimulation({ onLaunchConsole }) {
             </div>
           </div>
 
-          {/* Integrated React Bits LatticeLoader */}
+          {/* Pipeline status indicator */}
           <div style={{ padding: '12px 0 16px 0', borderBottom: '1px solid rgba(255, 255, 255, 0.06)' }}>
             <LatticeLoader
               status={status}

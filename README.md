@@ -1,41 +1,39 @@
 # Cloud Security AI Platform
 
-### Enterprise Multi-Layer Threat Detection, Machine Learning Analytics & Automated Remediation
+### Multi-Layer Threat Detection, Anomaly Analytics & Automated Remediation
 
 ---
 
-## Authoritative Project Documentation
+## Documentation Index
 
-* **Current Verified State:** [`docs/PROJECT_BASELINE.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/PROJECT_BASELINE.md)
-* **Team Work Distribution (4 Members):** [`docs/WORK_DISTRIBUTION.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/WORK_DISTRIBUTION.md)
-* **SRS Implementation Status (FR-01 to FR-12):** [`docs/SRS_IMPLEMENTATION_STATUS.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/SRS_IMPLEMENTATION_STATUS.md)
-* **Security & Vulnerability Review:** [`docs/SECURITY_REVIEW.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/SECURITY_REVIEW.md)
-* **Attack Detector Matrix (16 Detectors):** [`docs/DETECTOR_MATRIX.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/DETECTOR_MATRIX.md)
-* **Member 2 Network Threat & ML Deep Dive:** [`docs/MEMBER_2_ML_AND_NETWORK_ATTACKS_DEEP_DIVE.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/MEMBER_2_ML_AND_NETWORK_ATTACKS_DEEP_DIVE.md)
-* **Manual QA & Verification Checklist:** [`docs/MANUAL_VERIFICATION_CHECKLIST.md`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/docs/MANUAL_VERIFICATION_CHECKLIST.md)
-* **Production Jupyter Notebooks (01 to 05):** [`notebooks/`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/notebooks/)
+* **ML Pipeline & Audit:** [`docs/ML_PIPELINE.md`](docs/ML_PIPELINE.md)
+* **Algorithm Benchmark:** [`docs/ALGORITHM_BENCHMARK.md`](docs/ALGORITHM_BENCHMARK.md)
+* **Security Review:** [`docs/SECURITY_REVIEW.md`](docs/SECURITY_REVIEW.md)
+* **Attack Detector Matrix (16 Detectors):** [`docs/DETECTOR_MATRIX.md`](docs/DETECTOR_MATRIX.md)
+* **Docker & LocalStack Setup:** [`docs/DOCKER_AND_LOCALSTACK_SETUP.md`](docs/DOCKER_AND_LOCALSTACK_SETUP.md)
+* **Analysis Notebooks:** [`notebooks/`](notebooks/)
 
 ---
 
-## What This Project Does
+## Overview
 
-A production-grade cloud security intelligence and automated response platform featuring:
+A cloud security monitoring and response platform featuring:
 
 - **16 Modular Attack Detection Engines:** Aligned with MITRE ATT&CK (`DET-BF-01` through `DET-DOS-16`), inspecting Wazuh Linux host agents, CloudTrail API telemetry, and VPC network flows.
-- **PyOD ML Anomaly Ensemble:** Isolation Forest, KNN, and HBOS trained on the 9-dimensional IEEE Operational Flow Schema (NSL-KDD benchmark) with zero target leakage.
+- **PyOD ML Anomaly Ensemble:** Isolation Forest, KNN, and HBOS trained on the 9-dimensional operational flow schema (NSL-KDD benchmark) with zero target leakage.
 - **Graph-Based Incident Correlation:** Disjoint Set (Union-Find) clustering over 15-minute sliding windows across principals, IPs, and cloud assets, grouping atomic findings into multi-stage attack campaigns.
-- **Explainable AI Remediation Console:** Plain-English root-cause analysis, forensic attribution, safe dry-run simulation, execution rollbacks, and persistent audit logging.
-- **Unified 4-Pillar Composite Risk Engine:** Dynamic enterprise risk posture ($0.35 \times \text{Incidents} + 0.25 \times \text{ML} + 0.20 \times \text{CSPM} + 0.20 \times \text{CIEM}$).
-- **Compliance Control Mapping:** Automated rules mapping across ISO 27001, SOC 2, and GDPR with exportable reports.
-- **Live Observability Stream:** Real-time authenticated WebSocket streaming (`/ws/events`), structured telemetry table, and CloudWatch terminal console.
-- **Enterprise UI/UX System:** Datadog / Aikido-inspired low-saturation dark palette with soft pastel status badges.
+- **Explainable Remediation Console:** Root-cause analysis, forensic attribution, dry-run simulation, execution rollbacks, and persistent audit logging.
+- **Unified 4-Pillar Composite Risk Engine:** Dynamic risk posture ($0.35 \times \text{Incidents} + 0.25 \times \text{ML} + 0.20 \times \text{CSPM} + 0.20 \times \text{CIEM}$).
+- **Compliance Control Mapping:** Automated rule mapping across ISO 27001, SOC 2, and GDPR with exportable reports.
+- **Real-Time Event Stream:** Authenticated WebSocket streaming (`/ws/events`), structured telemetry table, and CloudWatch log viewer.
+- **Dashboard UI:** Low-saturation dark theme with status badges and interactive visualizations.
 
 ---
 
 ## Project Structure
 
 ```
-Industry(Ram)/
+Industry-project-AI-driven-Cloud-monitoring-platform-/
 ├── backend/
 │   ├── main.py                    ← FastAPI application gateway (RBAC & SlowAPI rate limiting)
 │   ├── train_model.py             ← PyOD ML ensemble training on 9D flow benchmark
@@ -73,10 +71,26 @@ Industry(Ram)/
 │   │   ├── hbos.pkl               ← HBOS model
 │   │   ├── scaler_*.pkl           ← StandardScaler feature scalers
 │   │   └── training_meta.json     ← Ground-truth evaluation benchmarks
-│   └── data/
-│       ├── alerts.json            ← Authentic Wazuh SIEM telemetry log stream
-│       ├── KDDTrain+.txt          ← NSL-KDD training dataset
-│       └── KDDTest+.txt           ← NSL-KDD held-out test split
+│   ├── data/
+│   │   ├── alerts.json            ← Wazuh SIEM telemetry log stream
+│   │   ├── KDDTrain+.txt          ← NSL-KDD training dataset
+│   │   └── KDDTest+.txt           ← NSL-KDD held-out test split
+│   └── tests/                     ← Unit, integration, RBAC, and E2E tests (pytest)
+│       ├── e2e_verify.py          ← End-to-end API & RBAC verification script
+│       ├── test_all_16_detectors.py
+│       ├── test_auth_enforcement.py
+│       └── ... (21 test and verification modules)
+├── docs/                          ← Architecture, benchmark, ML, and security documentation
+├── notebooks/                     ← Exploratory analysis and ML evaluation notebooks
+├── tests/                         ← Live cloud security verification suite
+│   ├── verify_cloud_detection.py
+│   ├── threat_verification_console.py
+│   └── cloud_security_tests/      ← AWS CloudTrail & workload attack verification scripts
+│       ├── README.md
+│       ├── run_all_security_tests.py
+│       ├── test_brute_force.py
+│       ├── test_privilege_escalation.py
+│       └── test_reconnaissance.py
 └── frontend/
     └── src/
         ├── App.jsx                ← Main application shell + WebSocket live stream
@@ -88,7 +102,7 @@ Industry(Ram)/
             ├── RemediationTab.jsx       ← Explainable AI console, dry-runs & audit logs
             ├── RiskScoreTab.jsx         ← 4-pillar risk engine, trends & factor inputs
             ├── MLComparisonTab.jsx      ← PyOD benchmark table & comparative metrics chart
-            ├── AttackSimulationTab.jsx  ← 1-click adversary emulator
+            ├── AttackSimulationTab.jsx  ← Adversary simulation console
             ├── LiveLogsTab.jsx          ← Telemetry stream & CloudWatch console
             ├── ComplianceTab.jsx        ← ISO 27001 / SOC 2 / GDPR audit dashboard
             ├── UserManagementTab.jsx    ← RBAC user directory & invite modal
@@ -100,7 +114,7 @@ Industry(Ram)/
 
 ---
 
-## 🐳 Docker & LocalStack AWS Setup (Optional for Emulated Cloud)
+## Docker & LocalStack AWS Setup (Optional for Emulated Cloud)
 
 RAM Antivirus Cloud Security Platform includes built-in support for **LocalStack** to emulate AWS S3 and IAM resources locally.
 
@@ -113,7 +127,7 @@ RAM Antivirus Cloud Security Platform includes built-in support for **LocalStack
    docker run -d --name localstack -p 4566:4566 -e SERVICES=s3,iam localstack/localstack
    ```
 3. **Seed Sample S3 & IAM Assets:**
-   Double-click `seed_localstack.bat` or run:
+   Run:
    ```cmd
    python backend/seed_localstack.py
    ```
@@ -130,7 +144,7 @@ Detailed instructions and troubleshooting are available in [`docs/DOCKER_AND_LOC
 
 ---
 
-## Quick Start (Windows 1-Click Launch)
+## Quick Start (Windows Launcher)
 
 You can launch the entire platform with all dependencies checked and all 3 services running simultaneously using the included launcher script:
 
@@ -266,7 +280,7 @@ To get a Gmail app password:
 3. Go to App Passwords → generate one for "Mail"
 4. Use that 16-character password as `ALERT_EMAIL_PASS`
 
-**Optional — LocalStack (fake AWS):**
+**Optional — LocalStack (emulated AWS):**
 
 ```cmd
 set LOCALSTACK_ENDPOINT=http://localhost:4566
@@ -317,7 +331,7 @@ Expected output:
 ```
   VITE v6.x.x  ready in 300ms
 
-  ➜  Local:   http://localhost:5173/
+  > Local:   http://localhost:5173/
 ```
 
 Open http://localhost:5173 in your browser.
@@ -380,7 +394,7 @@ React Frontend (http://localhost:5173)
 
 ---
 
-## Optional — LocalStack (Fake AWS for CSPM/CIEM)
+## Optional — LocalStack (Emulated AWS for CSPM/CIEM)
 
 If you want CSPM and CIEM to scan real AWS resources instead of deriving from logs:
 
@@ -502,6 +516,7 @@ viewer1  / viewer123   → read-only dashboards (Auditor / Viewer)
 
 ## Automated Test Suite
 
+### Unit, Integration, and E2E Tests (`backend/tests/`)
 Run the full verification suite covering all 16 detectors, RBAC endpoints, correlation, and remediation rollbacks:
 
 ```bash
@@ -509,7 +524,20 @@ cd backend
 python -m pytest tests/ -v
 ```
 
-Expected result:
+To run the standalone end-to-end verification script:
+```bash
+python backend/tests/e2e_verify.py
+```
+
+### Live Cloud Security Verification (`tests/cloud_security_tests/`)
+For live AWS CloudTrail and workload detection verification, see [`tests/cloud_security_tests/README.md`](tests/cloud_security_tests/README.md).
+
+```bash
+cd tests/cloud_security_tests
+python run_all_security_tests.py
+```
+
+Expected pytest result:
 ```
 ======================== 159 passed in ~70s ========================
 ```

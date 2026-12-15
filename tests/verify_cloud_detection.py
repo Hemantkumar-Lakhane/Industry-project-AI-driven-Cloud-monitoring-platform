@@ -521,7 +521,7 @@ def print_verification_summary(client: RAMAntivirusClient, public_ip: str):
                 print(f"       Attacker IP : {C.YELLOW}{', '.join(source_ips)}{C.RESET}")
 
     print(f"\n  {C.BOLD}Open Platform Console to Inspect Alerts & Playbooks:{C.RESET}")
-    print(f"  👉  {C.ORANGE}{C.BOLD}https://d3sa9ma9swl1ef.cloudfront.net/#/alerts{C.RESET}\n")
+    print(f"  ->  {C.ORANGE}{C.BOLD}https://d3sa9ma9swl1ef.cloudfront.net/#/alerts{C.RESET}\n")
 
 
 # ------------------------------------------------------------------------------

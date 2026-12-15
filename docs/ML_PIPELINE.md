@@ -46,8 +46,8 @@ graph LR
 * **Official Download Link:** [https://www.unb.ca/cic/datasets/nsl.html](https://www.unb.ca/cic/datasets/nsl.html)
 * **License:** Public academic research dataset distributed by UNB / Information Security Centre of Excellence (ISCX).
 * **Local File Paths:**
-  * Training Split: [`backend/data/KDDTrain+.txt`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/data/KDDTrain+.txt) (19.2 MB)
-  * Official Held-Out Test Split: [`backend/data/KDDTest+.txt`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/data/KDDTest+.txt) (3.4 MB)
+  * Training Split: [`backend/data/KDDTrain+.txt`](../backend/data/KDDTrain+.txt) (19.2 MB)
+  * Official Held-Out Test Split: [`backend/data/KDDTest+.txt`](../backend/data/KDDTest+.txt) (3.4 MB)
 * **Sample Counts & Distribution:**
   * **Full Training Records:** 125,973 network flow instances (67,343 normal, 58,630 attacks; base contamination $\gamma = 0.4654$)
   * **Official Held-Out Test Records:** 22,544 instances (9,711 normal, 12,833 attacks; 56.9% attack traffic)
@@ -74,7 +74,7 @@ graph LR
    * Network flow features vary across orders of magnitude (e.g. `src_bytes` up to $10^8$ bytes, while `serror_rate` is $[0, 1]$).
    * Feature scaling is performed using `StandardScaler` fitted **strictly on the training dataset** (`KDDTrain+.txt`):
      $$z = \frac{x - \mu_{\text{train}}}{\sigma_{\text{train}}}$$
-   * The fitted scaler is serialized to [`backend/models/scaler.pkl`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/models/scaler.pkl) and re-applied at inference time. Test data is never used to compute $\mu$ or $\sigma$.
+   * The fitted scaler is serialized to [`backend/models/scaler.pkl`](../backend/models/scaler.pkl) and re-applied at inference time. Test data is never used to compute $\mu$ or $\sigma$.
 
 ### B. Selected 9-Dimensional Feature Schema (IEEE Paper Section VI)
 
@@ -97,7 +97,7 @@ graph LR
 
 ## 4. Multi-Algorithm Candidate Evaluation
 
-We benchmarked seven (7) candidate algorithms using [`backend/benchmark_models.py`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/benchmark_models.py) directly on the official held-out test set (`KDDTest+`, $N=22,544$).
+We benchmarked seven (7) candidate algorithms using [`backend/benchmark_models.py`](../backend/benchmark_models.py) directly on the official held-out test set (`KDDTest+`, $N=22,544$).
 
 All metrics below are recalculated directly from raw model predictions and confusion matrices:
 
@@ -125,7 +125,7 @@ All metrics below are recalculated directly from raw model predictions and confu
 
 ## 5. Three-Model Specialist Ensemble Evaluation
 
-The production engine [`ml_engine.py`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/engines/ml_engine.py) combines Isolation Forest, HBOS, and KNN. We evaluated four (4) distinct aggregation strategies independently on `KDDTest+`:
+The production engine [`ml_engine.py`](../backend/engines/ml_engine.py) combines Isolation Forest, HBOS, and KNN. We evaluated four (4) distinct aggregation strategies independently on `KDDTest+`:
 
 | Ensemble Strategy | Formulation | Accuracy | Precision | Recall | F1-Score | FPR | ROC-AUC | Latency (1k) | Operational Role |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -173,7 +173,7 @@ An essential machine learning design choice is whether unsupervised models shoul
 ## 7. Feature Extraction Reality: Streaming Events vs. Flow Statistics
 
 ### A. How Features are Extracted from Incoming Events
-The module [`feature_extractor.py`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/engines/feature_extractor.py) transforms incoming JSON events into the 9D feature vector:
+The module [`feature_extractor.py`](../backend/engines/feature_extractor.py) transforms incoming JSON events into the 9D feature vector:
 1. `duration`: Read directly from event `duration` or defaults to `0.0`.
 2. `src_bytes`: Read from `src_bytes` or `bytes_transferred`, clamped to $\ge 0$.
 3. `dst_bytes`: Read from `dst_bytes`, clamped to $\ge 0$.

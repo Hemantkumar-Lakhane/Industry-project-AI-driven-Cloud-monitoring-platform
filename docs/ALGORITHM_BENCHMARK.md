@@ -101,7 +101,7 @@ An essential machine learning design choice is whether unsupervised models shoul
 | Metric | Mixed Contaminated Training ($N=125,973$, $\gamma=0.4654$) | Clean Normal-Only Training ($N=67,343$, $\gamma=0.05$) |
 | :--- | :---: | :---: |
 | **True Positives (TP)** | 9,393 | 7,585 |
-| **False Positives (FP)** | 1,631 | **633** (61.2% reduction in false alarms!) |
+| **False Positives (FP)** | 1,631 | **633** (61.2% reduction in false alarms) |
 | **False Negatives (FN)** | 3,440 | 5,248 |
 | **True Negatives (TN)** | 8,080 | 9,078 |
 | **Precision** | 85.21% | **92.30%** |
@@ -134,5 +134,5 @@ An essential machine learning design choice is whether unsupervised models shoul
    * Serverless Abuse (e.g. Lambda environment injection).
 3. **Operational Feature Extraction Reality:**
    * Raw CloudTrail JSON logs and Wazuh host syslogs do **not** naturally contain 2-second sliding window connection rates (`same_srv_rate`, `diff_srv_rate`).
-   * The feature extractor [`feature_extractor.py`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/engines/feature_extractor.py) provides safe fallbacks when non-network events pass through.
+   * The feature extractor [`feature_extractor.py`](../backend/engines/feature_extractor.py) provides safe fallbacks when non-network events pass through.
    * Real-world operational deployments require dedicated packet/flow forwarders (e.g., VPC Flow Logs or Zeek) to supply true 9D flow statistics to the ML engine.

@@ -23,14 +23,14 @@ echo [1/4] Checking environment prerequisites...
 
 where python >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Python is not installed or not in PATH! Please install Python 3.10+.
+    echo [ERROR] Python is not installed or not in PATH. Please install Python 3.10+.
     pause
     exit /b 1
 )
 
 where npm >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] Node.js / npm is not installed or not in PATH! Please install Node.js 18+.
+    echo [ERROR] Node.js / npm is not installed or not in PATH. Please install Node.js 18+.
     pause
     exit /b 1
 )
@@ -70,7 +70,7 @@ timeout /t 1 /nobreak >nul
 start http://localhost:5173/
 
 echo =====================================================================
-echo  Platform is now running!
+echo  Platform services started.
 echo.
 echo  - Frontend UI:   http://localhost:5173
 echo  - Backend API:   http://localhost:8000

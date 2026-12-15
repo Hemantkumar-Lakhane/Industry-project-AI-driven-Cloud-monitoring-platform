@@ -31,7 +31,7 @@ graph TD
 * **Key Fields:** `timestamp`, `principal.identity`, `network.src_ip`, `action`, `status`, `rule_id`.
 * **Thresholds:** Burst count $\ge 5$ within 60.0s window. If followed by authentication success (`rule_id=5501` or `status="success"`), automatically escalates from `high` to `critical` breach finding.
 * **Playbook:** `PB-BF-001` (Temporary IP Block & IAM Credential Revocation).
-* **Test Verification:** 22 automated test cases in [`test_brute_force_detector.py`](file:///d:/ram_antivirus_official/Industry-project-AI-driven-Cloud-monitoring-platform-/backend/tests/test_brute_force_detector.py).
+* **Test Verification:** 22 automated test cases in [`test_brute_force_detector.py`](../backend/tests/test_brute_force_detector.py).
 * **Limitations:** Distributed brute-force attacks from 1,000+ distinct IP addresses probing a single user once per hour require longer multi-day correlation windows.
 
 ---
