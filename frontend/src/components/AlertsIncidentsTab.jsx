@@ -1,5 +1,6 @@
 import { Pagination } from './SharedComponents';
-import React, { useState, useEffect, useMemo } from 'react';
+import { exportSecurityReportPdf } from '../utils/exportSecurityReport';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Search, ChevronDown, ArrowUpDown, ArrowRight, ExternalLink, ShieldCheck, X,
   AlertTriangle, Layers, Clock, Users, Globe, Database, Tag, ChevronRight,
@@ -16,6 +17,127 @@ const formatDuration = (seconds) => {
   const hours = Math.floor(mins / 60);
   const remMins = mins % 60;
   return `${hours}h ${remMins}m`;
+};
+
+const ATTACK_FILTER_OPTIONS = [
+  { value: 'All', label: 'All (16 Types)', shortLabel: 'All Types' },
+  { value: 'brute_force', label: 'Brute Force & Credential Stuffing' },
+  { value: 'data_exfiltration', label: 'Data Exfiltration' },
+  { value: 'iam_privilege_escalation', label: 'IAM Privilege Escalation' },
+  { value: 'malware_ransomware', label: 'Malware & Ransomware' },
+  { value: 'network_scanning', label: 'Network Port Scanning' },
+  { value: 'bola_ssrf', label: 'BOLA / SSRF Exploitation' },
+  { value: 'account_takeover', label: 'Account Takeover (ATO)' },
+  { value: 'defense_tampering', label: 'Defense & Log Tampering' },
+  { value: 'suspicious_api_activity', label: 'Suspicious API Activity' },
+  { value: 'container_k8s', label: 'Container & K8s Threats' },
+  { value: 'serverless_abuse', label: 'Serverless Abuse' },
+  { value: 'cryptomining', label: 'Cryptomining' },
+  { value: 'database_attacks', label: 'Database Attacks (SQLi)' },
+  { value: 'cloud_misconfiguration', label: 'Cloud Misconfiguration (CSPM)' },
+  { value: 'supply_chain', label: 'Supply Chain & Pipeline' },
+  { value: 'ddos', label: 'DDoS Volume Attacks' }
+];
+
+const SEVERITY_FILTER_OPTIONS = [
+  { value: 'All', label: 'All' },
+  { value: 'Critical', label: 'Critical', dot: '#dc2626' },
+  { value: 'High', label: 'High', dot: '#ea580c' },
+  { value: 'Medium', label: 'Medium', dot: '#ca8a04' },
+  { value: 'Low', label: 'Low', dot: '#64748b' }
+];
+
+const STATUS_FILTER_OPTIONS = [
+  { value: 'All', label: 'All' },
+  { value: 'Open', label: 'Open', dot: '#dc2626' },
+  { value: 'Investigating', label: 'Investigating', dot: '#f06a1a' },
+  { value: 'Resolved', label: 'Resolved', dot: '#16a34a' }
+];
+
+const SOURCE_FILTER_OPTIONS = [
+  { value: 'All', label: 'All' },
+  { value: 'LIVE', label: 'Live Telemetry' },
+  { value: 'CLOUD', label: 'Cloud Audit' },
+  { value: 'IMPORTED', label: 'Imported' }
+];
+
+const FilterDropdown = ({ label, value, options, onChange, menuWidth = 220 }) => {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [open]);
+
+  const active = options.find((o) => o.value === value) || options[0];
+  const isFiltered = value !== 'All';
+
+  return (
+    <div ref={ref} className="filter-dd-wrap">
+      <button
+        type="button"
+        className={`filter-dd-trigger${open ? ' is-open' : ''}${isFiltered ? ' is-active' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="filter-dd-prefix">{label}:</span>
+        {active?.dot && (
+          <span className="filter-dd-dot" style={{ backgroundColor: active.dot }} />
+        )}
+        <span className="filter-dd-value">{active?.shortLabel || active?.label}</span>
+        <ChevronDown size={14} className={`filter-dd-chevron${open ? ' is-open' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          className="filter-dd-menu"
+          role="listbox"
+          aria-label={label}
+          style={{ minWidth: `${menuWidth}px` }}
+        >
+          {options.map((opt) => {
+            const selected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={`filter-dd-item${selected ? ' is-selected' : ''}`}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="filter-dd-item-left">
+                  {opt.dot && (
+                    <span className="filter-dd-dot" style={{ backgroundColor: opt.dot }} />
+                  )}
+                  <span>{opt.label}</span>
+                </span>
+                {selected && <Check size={14} className="filter-dd-check" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 };
 
 const AlertsIncidentsTab = ({
@@ -54,256 +176,24 @@ const AlertsIncidentsTab = ({
   const [selectedFinding, setSelectedFinding] = useState(null);
   const [activeDrawerTab, setActiveDrawerTab] = useState('evidence'); // 'evidence' | 'analysis' | 'remediation'
 
-  // Executive Threat Report PDF Generation (Print-Ready Layout with Visuals & KPIs)
+  // Executive Threat Report PDF Generation (direct hidden iframe print — no popup tab)
   const handleExportReport = () => {
     const activeList = filteredIncidents.length > 0 ? filteredIncidents : incidents;
-    const now = new Date();
-    const dateFormatted = now.toUTCString();
-    const dateStr = now.toISOString().slice(0, 10);
-
-    const critCount = activeList.filter(i => (i.severity || '').toLowerCase() === 'critical').length;
-    const highCount = activeList.filter(i => (i.severity || '').toLowerCase() === 'high').length;
-    const medCount = activeList.filter(i => (i.severity || '').toLowerCase() === 'medium').length;
-    const lowCount = activeList.filter(i => (i.severity || '').toLowerCase() === 'low').length;
-    const totalCount = activeList.length || 1;
-
-    const critPct = Math.round((critCount / totalCount) * 100);
-    const highPct = Math.round((highCount / totalCount) * 100);
-    const medPct = Math.round((medCount / totalCount) * 100);
-    const lowPct = Math.round((lowCount / totalCount) * 100);
-
-    const incidentsRowsHtml = activeList.map((inc, idx) => {
-      const sev = (inc.severity || 'high').toUpperCase();
-      const ips = Array.isArray(inc.source_ips) ? inc.source_ips.join(', ') : (inc.source_ips || 'AWS Internal');
-      const princs = Array.isArray(inc.principals) ? inc.principals.join(', ') : (inc.principals || 'Security Principal');
-      const res = Array.isArray(inc.resources) ? inc.resources.join(', ') : (inc.resources || 'Cloud Infrastructure');
-
-      return `
-        <tr style="border-bottom: 1px solid #e2e8f0;">
-          <td style="padding: 10px 10px; font-family: monospace; font-size: 11px; font-weight: 700; color: #0f172a;">
-            ${inc.incident_id || 'INC-' + (idx + 100)}
-          </td>
-          <td style="padding: 10px 10px;">
-            <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 10.5px; font-weight: 700; border: 1px solid ${sev === 'CRITICAL' ? '#b91c1c' : '#475569'}; color: ${sev === 'CRITICAL' ? '#b91c1c' : '#0f172a'}; background-color: #f8fafc;">
-              ${sev}
-            </span>
-          </td>
-          <td style="padding: 10px 10px; font-size: 12px; color: #0f172a;">
-            <div style="font-weight: 700; color: #0f172a;">${inc.title}</div>
-            <div style="font-size: 11px; color: #475569; margin-top: 3px; line-height: 1.4;">${inc.description || 'Verified anomaly correlated across CloudTrail and IAM telemetry streams.'}</div>
-          </td>
-          <td style="padding: 10px 10px; font-size: 11px; color: #334155; line-height: 1.5;">
-            <div><strong>Principal:</strong> <code>${princs}</code></div>
-            <div><strong>Source IP:</strong> <code>${ips}</code></div>
-            <div><strong>Resource:</strong> <code>${res}</code></div>
-          </td>
-          <td style="padding: 10px 10px; font-size: 11px; color: #334155;">
-            <span style="display: inline-block; padding: 3px 8px; border-radius: 4px; background: #f1f5f9; border: 1px solid #e2e8f0; font-weight: 600;">
-              ${inc.primary_playbook_id || 'PB-AUTO-CONTAIN'}
-            </span>
-          </td>
-        </tr>
-      `;
-    }).join('');
-
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <title>RAM Antivirus — Executive Cloud Security Audit Report (${dateStr})</title>
-        <style>
-          @page { size: A4 portrait; margin: 15mm; }
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            color: #0f172a;
-            line-height: 1.5;
-            background: #ffffff;
-            margin: 0;
-            padding: 28px;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .report-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            border-bottom: 2px solid #0f172a;
-            padding-bottom: 16px;
-            margin-bottom: 22px;
-          }
-          .brand-title {
-            font-size: 20px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.3px;
-          }
-          .brand-subtitle {
-            font-size: 12px;
-            color: #475569;
-            margin-top: 3px;
-          }
-          .kpi-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 12px;
-            margin-bottom: 24px;
-          }
-          .kpi-card {
-            background: #f8fafc;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            padding: 12px 14px;
-          }
-          .kpi-label {
-            font-size: 10.5px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #475569;
-          }
-          .kpi-value {
-            font-size: 22px;
-            font-weight: 800;
-            margin-top: 4px;
-            color: #0f172a;
-          }
-          .table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 11.5px;
-            margin-bottom: 28px;
-          }
-          .table th {
-            text-align: left;
-            background: #f1f5f9;
-            padding: 9px 10px;
-            font-size: 10.5px;
-            font-weight: 700;
-            color: #1e293b;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            border-bottom: 2px solid #94a3b8;
-          }
-          .print-bar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: #0f172a;
-            color: #ffffff;
-            padding: 10px 18px;
-            border-radius: 6px;
-            margin-bottom: 22px;
-          }
-          @media print {
-            .print-bar { display: none !important; }
-            body { padding: 0 !important; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="print-bar">
-          <span style="font-size: 13px; font-weight: 600;">Executive Security Audit Report — Print / Save as PDF</span>
-          <button onclick="window.print()" style="background: #f06a1a; color: #ffffff; border: none; padding: 7px 16px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">
-            Print / Save as PDF
-          </button>
-        </div>
-
-        <div class="report-header">
-          <div>
-            <div class="brand-title">RAM Antivirus — Executive Cloud Security Audit Report</div>
-            <div class="brand-subtitle">Cloud Workload Protection, Telemetry Ingestion & Security Posture Assessment</div>
-          </div>
-          <div style="text-align: right; font-size: 11px; color: #475569; line-height: 1.5;">
-            <div><strong>Date:</strong> ${dateFormatted}</div>
-            <div><strong>Region:</strong> AWS ap-southeast-2 (Sydney)</div>
-            <div><strong>Classification:</strong> Confidential Security Audit</div>
-          </div>
-        </div>
-
-        <div class="kpi-grid">
-          <div class="kpi-card">
-            <div class="kpi-label">Correlated Incidents</div>
-            <div class="kpi-value">${activeList.length}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Active security events</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Critical Findings</div>
-            <div class="kpi-value">${critCount}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Require immediate review</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">High Severity</div>
-            <div class="kpi-value">${highCount}</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Privilege / access vectors</div>
-          </div>
-          <div class="kpi-card">
-            <div class="kpi-label">Remediation Status</div>
-            <div class="kpi-value" style="font-size: 16px; margin-top: 8px;">Dry-Run Ready</div>
-            <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Playbooks verified</div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 14px;">
-          <h3 style="font-size: 14px; font-weight: 700; color: #0f172a; margin: 0 0 4px 0;">Correlated Attack Incidents & Root Cause Analysis</h3>
-          <p style="font-size: 11.5px; color: #475569; margin: 0;">Multi-stage attack vectors identified through continuous AWS CloudTrail, IAM, and configuration monitoring.</p>
-        </div>
-
-        <table class="table">
-          <thead>
-            <tr>
-              <th style="width: 100px;">Incident ID</th>
-              <th style="width: 85px;">Severity</th>
-              <th>Threat Findings & Description</th>
-              <th style="width: 230px;">Impacted Entities</th>
-              <th style="width: 130px;">Response Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${incidentsRowsHtml}
-          </tbody>
-        </table>
-
-        <div style="border-top: 1px solid #cbd5e1; padding-top: 14px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between;">
-          <span>RAM Antivirus Cloud Security Suite</span>
-          <span>Verified Autonomous Threat Detection Engine</span>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const printWin = window.open('', '_blank');
-    if (printWin) {
-      printWin.document.open();
-      printWin.document.write(htmlContent);
-      printWin.document.close();
-      printWin.focus();
-      setTimeout(() => {
-        try {
-          printWin.print();
-        } catch (e) {
-          console.warn('Auto print trigger bypassed:', e);
-        }
-      }, 400);
-      if (showToast) {
-        showToast('PDF Threat Report preview opened — ready to save as PDF!');
-      }
-    } else {
-      // Fallback to downloading printable HTML if popup is blocked
-      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `RAM_Antivirus_Threat_Report_${dateStr}.html`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-      if (showToast) {
-        showToast('Popup blocked — saved printable HTML threat report!');
-      }
-    }
+    const activeFindings = filteredFindings.length > 0 ? filteredFindings : findings;
+    exportSecurityReportPdf({
+      incidents: activeList,
+      findings: activeFindings,
+      vulnerabilities,
+      filters: {
+        category: categoryFilter,
+        severity: severityFilter,
+        status: statusFilter,
+        search: searchTerm
+      },
+      onToast: showToast
+    });
   };
+
   const [copiedId, setCopiedId] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
   const [statusUpdates, setStatusUpdates] = useState({});
@@ -800,72 +690,38 @@ const AlertsIncidentsTab = ({
           )}
         </div>
 
-        {/* 16 Attack Categories Filter */}
-        <select
-          className="figma-filter-select"
+        <FilterDropdown
+          label="Attack"
           value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          style={{ maxWidth: '210px' }}
-          title="Filter by any of the 16 specialized attack categories"
-        >
-          <option value="All">Attack: All (16 Types)</option>
-          <option value="brute_force">Brute Force & Credential Stuffing</option>
-          <option value="data_exfiltration">Data Exfiltration</option>
-          <option value="iam_privilege_escalation">IAM Privilege Escalation</option>
-          <option value="malware_ransomware">Malware & Ransomware</option>
-          <option value="network_scanning">Network Port Scanning</option>
-          <option value="bola_ssrf">BOLA / SSRF Exploitation</option>
-          <option value="account_takeover">Account Takeover (ATO)</option>
-          <option value="defense_tampering">Defense & Log Tampering</option>
-          <option value="suspicious_api_activity">Suspicious API Activity</option>
-          <option value="container_k8s">Container & K8s Threats</option>
-          <option value="serverless_abuse">Serverless Abuse</option>
-          <option value="cryptomining">Cryptomining</option>
-          <option value="database_attacks">Database Attacks (SQLi)</option>
-          <option value="cloud_misconfiguration">Cloud Misconfiguration (CSPM)</option>
-          <option value="supply_chain">Supply Chain & Pipeline</option>
-          <option value="ddos">DDoS Volume Attacks</option>
-        </select>
+          options={ATTACK_FILTER_OPTIONS}
+          onChange={setCategoryFilter}
+          menuWidth={260}
+        />
 
-        {/* Severity Filter */}
-        <select
-          className="figma-filter-select"
+        <FilterDropdown
+          label="Severity"
           value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value)}
-          style={{ width: '130px' }}
-        >
-          <option value="All">Severity: All</option>
-          <option value="Critical">Critical</option>
-          <option value="High">High</option>
-          <option value="Medium">Medium</option>
-          <option value="Low">Low</option>
-        </select>
+          options={SEVERITY_FILTER_OPTIONS}
+          onChange={setSeverityFilter}
+          menuWidth={170}
+        />
 
-        {/* Status Filter */}
-        <select
-          className="figma-filter-select"
+        <FilterDropdown
+          label="Status"
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          style={{ width: '120px' }}
-        >
-          <option value="All">Status: All</option>
-          <option value="Open">Open</option>
-          <option value="Investigating">Investigating</option>
-          <option value="Resolved">Resolved</option>
-        </select>
+          options={STATUS_FILTER_OPTIONS}
+          onChange={setStatusFilter}
+          menuWidth={175}
+        />
 
         {viewMode === 'findings' && (
-          <select
-            className="figma-filter-select"
+          <FilterDropdown
+            label="Source"
             value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-            style={{ width: '120px' }}
-          >
-            <option value="All">Source: All</option>
-            <option value="LIVE">LIVE Telemetry</option>
-            <option value="CLOUD">Cloud Audit</option>
-            <option value="IMPORTED">Imported</option>
-          </select>
+            options={SOURCE_FILTER_OPTIONS}
+            onChange={setSourceFilter}
+            menuWidth={180}
+          />
         )}
 
         {(categoryFilter !== 'All' || severityFilter !== 'All' || statusFilter !== 'All' || (viewMode === 'findings' && sourceFilter !== 'All') || searchTerm) && (
@@ -888,18 +744,18 @@ const AlertsIncidentsTab = ({
 
       {/* 3A. CORRELATED INCIDENTS VIEW */}
       {viewMode === 'incidents' && (
-        <div className="figma-table-container">
-          <table className="figma-table">
+        <div className="figma-table-container" style={{ overflowX: 'auto', width: '100%' }}>
+          <table className="figma-table" style={{ tableLayout: 'fixed', width: '100%', minWidth: '820px' }}>
             <thead>
               <tr>
-                <th style={{ width: '110px' }}>Incident ID</th>
-                <th style={{ width: '100px' }}>Severity</th>
-                <th>Campaign & Summary</th>
-                <th>Entities & Infrastructure</th>
-                <th style={{ width: '160px' }}>Attack Stages</th>
-                <th style={{ width: '90px' }}>Duration</th>
-                <th style={{ width: '100px', textAlign: 'center' }}>Findings</th>
-                <th style={{ textAlign: 'right', width: '130px' }}>Action</th>
+                <th style={{ width: '120px' }}>Incident ID</th>
+                <th style={{ width: '92px' }}>Severity</th>
+                <th style={{ width: '25%' }}>Campaign & Summary</th>
+                <th style={{ width: '20%' }}>Affected Resource</th>
+                <th style={{ width: '150px' }}>Stage</th>
+                <th style={{ width: '74px' }}>Duration</th>
+                <th style={{ width: '68px', textAlign: 'center' }}>Alerts</th>
+                <th style={{ textAlign: 'right', width: '112px' }}>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -911,11 +767,23 @@ const AlertsIncidentsTab = ({
                 </tr>
               ) : (
                 paginatedIncidents.map((inc) => {
-                  const entitiesList = [
+                  const rawEntities = [
                     ...(inc.principals || []),
                     ...(inc.source_ips || []),
                     ...(inc.resources || [])
-                  ].slice(0, 2).join(' · ');
+                  ].slice(0, 2);
+
+                  const shortEntity = (e) => {
+                    if (!e) return '';
+                    const str = String(e);
+                    if (str.startsWith('arn:aws:')) {
+                      const parts = str.split(':');
+                      return parts[parts.length - 1] || str;
+                    }
+                    return str;
+                  };
+
+                  const entitiesList = rawEntities.map(shortEntity).join(' · ');
 
                   return (
                     <tr
@@ -923,33 +791,41 @@ const AlertsIncidentsTab = ({
                       onClick={() => setSelectedIncidentModal(inc)}
                       style={{ cursor: 'pointer' }}
                     >
-                      <td style={{ width: '140px' }}>
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '3px 8px',
+                      <td>
+                        <span style={{
+                          display: 'inline-block',
+                          padding: '3px 7px',
                           borderRadius: '6px',
                           backgroundColor: 'var(--surface-muted)',
                           border: '1px solid var(--border-subtle)',
                           fontFamily: 'monospace',
-                          fontSize: '11.5px',
+                          fontSize: '11px',
                           fontWeight: 700,
-                          color: 'var(--text-primary)'
+                          color: 'var(--text-primary)',
+                          whiteSpace: 'nowrap'
                         }}>
-                          <span>{inc.incident_id}</span>
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`figma-dot-badge ${(inc.severity || 'high').toLowerCase()}`}>
-                          {(inc.severity || 'high').toUpperCase()}
+                          {inc.incident_id}
                         </span>
                       </td>
                       <td>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{inc.title}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>{inc.summary}</div>
+                        <span className={`figma-dot-badge ${(inc.severity || 'high').toLowerCase()}`} style={{ whiteSpace: 'nowrap' }}>
+                          {(inc.severity || 'high').toUpperCase()}
+                        </span>
                       </td>
-                      <td style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                      <td style={{ overflowWrap: 'anywhere' }}>
+                        <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)', lineHeight: 1.35 }}>
+                          {inc.title}
+                        </div>
+                        {(inc.summary || inc.description) && (
+                          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px', lineHeight: 1.35 }}>
+                            {inc.summary || inc.description}
+                          </div>
+                        )}
+                      </td>
+                      <td
+                        title={rawEntities.join(' · ')}
+                        style={{ fontSize: '12px', color: 'var(--text-secondary)', overflowWrap: 'anywhere', lineHeight: 1.4 }}
+                      >
                         {entitiesList || 'cluster-wide'}
                       </td>
                       <td>
@@ -968,16 +844,15 @@ const AlertsIncidentsTab = ({
                                 style={{
                                   fontSize: '11px',
                                   fontWeight: 500,
-                                  padding: '2px 7px',
-                                  borderRadius: '4px',
-                                  background: s.toLowerCase().includes('impact') || s.toLowerCase().includes('exfiltration') || s.toLowerCase().includes('malware')
-                                    ? 'rgba(239, 68, 68, 0.12)'
-                                    : 'rgba(240, 106, 26, 0.12)',
-                                  color: s.toLowerCase().includes('impact') || s.toLowerCase().includes('exfiltration') || s.toLowerCase().includes('malware')
-                                    ? 'var(--sev-crit, #ef4444)'
-                                    : 'var(--accent-orange, #f06a1a)',
+                                  lineHeight: 1.3,
+                                  padding: '3px 7px',
+                                  borderRadius: '5px',
+                                  background: 'var(--surface-muted)',
+                                  color: 'var(--text-secondary)',
                                   border: '1px solid var(--border-subtle)',
-                                  whiteSpace: 'nowrap'
+                                  display: 'inline-block',
+                                  maxWidth: '100%',
+                                  overflowWrap: 'break-word'
                                 }}
                               >
                                 {s}
@@ -986,26 +861,34 @@ const AlertsIncidentsTab = ({
                           })()}
                         </div>
                       </td>
-                      <td style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                      <td style={{ fontSize: '12px', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>
                         {formatDuration(inc.duration_seconds)}
                       </td>
-                      <td style={{ textAlign: 'center', fontWeight: 600 }}>
+                      <td style={{ textAlign: 'center', fontWeight: 600, fontSize: '13px' }}>
                         {inc.finding_count || (inc.findings || []).length || 1}
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
-                          <button
-                            className="figma-btn-secondary"
-                            style={{ padding: '5px 12px', fontSize: '12px', fontWeight: 600, color: 'var(--accent-orange)', borderColor: 'var(--accent-orange)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (onInvestigateFinding) onInvestigateFinding(null, inc);
-                            }}
-                            title="Open incident in Remediation Console for Explainable AI root-cause analysis and 1-click containment"
-                          >
-                            Investigate & Remediate →
-                          </button>
-                        </div>
+                        <button
+                          className="figma-btn-secondary"
+                          style={{
+                            padding: '5px 10px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            color: 'var(--accent-orange)',
+                            borderColor: 'var(--accent-orange)',
+                            whiteSpace: 'nowrap',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px'
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (onInvestigateFinding) onInvestigateFinding(null, inc);
+                          }}
+                          title="Open incident in Remediation Console"
+                        >
+                          Investigate →
+                        </button>
                       </td>
                     </tr>
                   );
@@ -1287,19 +1170,36 @@ const AlertsIncidentsTab = ({
       )}
 
       {/* 4. MODAL: CORRELATED INCIDENT DETAILS */}
-      {selectedIncidentModal && (
+      {selectedIncidentModal && (() => {
+        const inc = selectedIncidentModal;
+        const memberIds = new Set(inc.finding_ids || []);
+        const resolvedFindings = (inc.findings && inc.findings.length > 0)
+          ? inc.findings
+          : (findings || []).filter((f) => memberIds.has(f.finding_id));
+        const executiveText =
+          inc.summary ||
+          inc.description ||
+          `Correlated security incident involving ${inc.finding_count || resolvedFindings.length || 1} finding(s)${(inc.resources || []).length ? ` on ${inc.resources.join(', ')}` : ''}.`;
+        const metaParts = [`ID: ${inc.incident_id}`];
+        if (inc.correlation_strategy) {
+          metaParts.push(`Correlation: ${inc.correlation_strategy}`);
+        } else if (typeof inc.correlation_score === 'number') {
+          metaParts.push(`Confidence: ${Math.round(inc.correlation_score * 100)}%`);
+        }
+
+        return (
         <div className="figma-drawer-overlay" onClick={() => setSelectedIncidentModal(null)}>
           <div className="figma-drawer-content" onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '18px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '16px' }}>
               <div>
-                <span className={`figma-dot-badge ${(selectedIncidentModal.severity || 'high').toLowerCase()}`} style={{ marginBottom: '6px' }}>
-                  {(selectedIncidentModal.severity || 'high').toUpperCase()} CAMPAIGN
+                <span className={`figma-dot-badge ${(inc.severity || 'high').toLowerCase()}`} style={{ marginBottom: '6px' }}>
+                  {(inc.severity || 'high').toUpperCase()} CAMPAIGN
                 </span>
                 <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: '4px 0' }}>
-                  {selectedIncidentModal.title}
+                  {inc.title}
                 </h2>
                 <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)' }}>
-                  ID: {selectedIncidentModal.incident_id} · Correlation: {selectedIncidentModal.correlation_strategy}
+                  {metaParts.join(' · ')}
                 </div>
               </div>
               <button className="figma-btn-secondary" style={{ padding: '6px 8px', borderRadius: '50%' }} onClick={() => setSelectedIncidentModal(null)}>
@@ -1309,35 +1209,86 @@ const AlertsIncidentsTab = ({
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="figma-card" style={{ padding: '16px' }}>
-                <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>Executive Summary</h4>
+                <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 8px' }}>Executive Summary</h4>
                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-                  {selectedIncidentModal.summary}
+                  {executiveText}
                 </p>
+                {(inc.correlation_reasons || []).length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '12px' }}>
+                    {inc.correlation_reasons.map((r, ri) => (
+                      <div
+                        key={ri}
+                        style={{
+                          fontSize: '12px',
+                          lineHeight: 1.5,
+                          padding: '8px 12px',
+                          borderRadius: '8px',
+                          background: 'var(--surface-muted)',
+                          borderLeft: '3px solid #94a3b8',
+                          color: 'var(--text-secondary)'
+                        }}
+                      >
+                        {r}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="figma-card" style={{ padding: '16px' }}>
-                <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '12px' }}>Correlated Atomic Findings ({selectedIncidentModal.finding_count || (selectedIncidentModal.findings || []).length})</h4>
+                <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 12px' }}>
+                  Correlated Atomic Findings ({inc.finding_count || resolvedFindings.length})
+                </h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {(selectedIncidentModal.findings || []).map((f, fi) => (
-                    <div key={fi} style={{ padding: '8px 12px', background: 'var(--surface-muted)', borderRadius: '6px', fontSize: '12.5px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
-                        <strong style={{ color: 'var(--text-primary)' }}>{f.title || f.finding_id}</strong>
-                        <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>{f.finding_id} · {f.attack_category}</div>
+                  {resolvedFindings.length > 0 ? (
+                    resolvedFindings.map((f, fi) => (
+                      <div key={fi} style={{ padding: '11px 12px', background: 'var(--surface-card)', border: '1px solid var(--border-subtle)', borderRadius: '8px', fontSize: '12.5px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={{ color: 'var(--text-primary)', display: 'block' }}>{f.title || f.finding_id}</strong>
+                          <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px', overflowWrap: 'anywhere' }}>
+                            {[f.finding_id, (f.attack_category || '').replace(/_/g, ' ')].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+                        <span className={`figma-dot-badge ${(f.severity || 'high').toLowerCase()}`} style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {(f.severity || 'high').toUpperCase()}
+                        </span>
                       </div>
-                      <span className={`figma-dot-badge ${(f.severity || 'high').toLowerCase()}`}>{(f.severity || 'high').toUpperCase()}</span>
+                    ))
+                  ) : (inc.finding_ids || []).length > 0 ? (
+                    inc.finding_ids.map((fid, fi) => (
+                      <div key={fi} style={{ padding: '9px 12px', background: 'var(--surface-card)', border: '1px solid var(--border-subtle)', borderRadius: '8px', fontSize: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <code style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{fid}</code>
+                        <span className={`figma-dot-badge ${(inc.severity || 'high').toLowerCase()}`}>
+                          {(inc.severity || 'high').toUpperCase()}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <div style={{ fontSize: '12.5px', color: 'var(--text-tertiary)' }}>
+                      No individual finding details attached to this incident yet.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '6px' }}>
                 <button
-                  className="figma-btn-primary"
+                  type="button"
+                  style={{
+                    backgroundColor: '#f06a1a',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '10px 18px',
+                    fontSize: '13.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    boxShadow: '0 2px 6px rgba(240, 106, 26, 0.24)'
+                  }}
                   onClick={() => {
-                    const firstF = (selectedIncidentModal.findings || [])[0] || selectedIncidentModal;
-                    const incObj = selectedIncidentModal;
+                    const firstF = resolvedFindings[0] || inc;
                     setSelectedIncidentModal(null);
-                    if (onInvestigateFinding) onInvestigateFinding(firstF, incObj);
+                    if (onInvestigateFinding) onInvestigateFinding(firstF, inc);
                   }}
                 >
                   Open in Remediation Console →
@@ -1346,7 +1297,8 @@ const AlertsIncidentsTab = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 5. MODAL: COMPREHENSIVE ATOMIC FINDING FORENSIC DRAWER */}
       {selectedFinding && (
