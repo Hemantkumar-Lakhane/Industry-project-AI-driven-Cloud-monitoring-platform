@@ -163,41 +163,7 @@ const RemediationTabInner = ({
 
 
 
-  const [humanAuditTrail, setHumanAuditTrail] = useState([
-
-    {
-
-      id: 'AUD-001',
-
-      time: '14:22:10 UTC',
-
-      operator: 'System Administrator (ADMIN)',
-
-      action: 'Automated Playbook Dry-Run: Brute Force SSH Containment',
-
-      target: '10.0.1.18',
-
-      status: 'VERIFIED (0 errors)'
-
-    },
-
-    {
-
-      id: 'AUD-002',
-
-      time: '14:20:05 UTC',
-
-      operator: 'System Administrator (ADMIN)',
-
-      action: 'Isolated anomalous egress flow on prod-s3-archive',
-
-      target: 'prod-s3-archive',
-
-      status: 'EXECUTED & LOCKED'
-
-    }
-
-  ]);
+  const [humanAuditTrail, setHumanAuditTrail] = useState([]);
 
 
 
@@ -920,50 +886,27 @@ const RemediationTabInner = ({
 
               <ShieldCheck size={18} style={{ color: 'var(--accent-orange)' }} />
 
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-
-                Security Incident Remediation & Explainable AI Console
-
+              <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+                Incident Remediation
               </h3>
-
             </div>
-
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px', margin: 0 }}>
-
-              Live telemetry correlation, plain-English root cause analysis, granular human controls, and verified dry-run rollbacks.
-
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+              Review affected resources, preview planned changes, and apply reversible fixes.
             </p>
-
           </div>
 
-
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-
-            <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-
-              {healedIncidents.size} of {displayIncidents.length} Threats Secured
-
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+              backgroundColor: 'var(--surface-muted)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: '999px',
+              padding: '5px 12px'
+            }}>
+              {healedIncidents.size} of {displayIncidents.length} Resolved
             </span>
-
-            <button
-
-              className="figma-btn-primary"
-
-              style={{ padding: '8px 18px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-
-              onClick={handleAutoRemediate}
-
-              disabled={executing || isHealed}
-
-            >
-
-              <Wrench size={13} className={executing ? 'animate-spin' : ''} />
-
-              {isHealed ? 'Threat Neutralized' : 'Auto-Remediate Incident'}
-
-            </button>
-
           </div>
 
         </div>
@@ -1043,7 +986,7 @@ const RemediationTabInner = ({
             marginBottom: '-1px'
           }}
         >
-          Incident Containment & Playbooks ({displayIncidents.length})
+          Incidents ({displayIncidents.length})
         </button>
         <button
           type="button"
@@ -1060,7 +1003,7 @@ const RemediationTabInner = ({
             marginBottom: '-1px'
           }}
         >
-          Cloud Posture & Identity Fixes ({realCspm.length + realCiem.length})
+          Configuration Fixes ({realCspm.length + realCiem.length})
         </button>
         <button
           type="button"
@@ -1077,7 +1020,7 @@ const RemediationTabInner = ({
             marginBottom: '-1px'
           }}
         >
-          Remediation Audit Ledger ({humanAuditTrail.length})
+          Audit History ({humanAuditTrail.length})
         </button>
       </div>
 
@@ -1119,8 +1062,8 @@ const RemediationTabInner = ({
                           {currentIncident.name}
                         </h2>
                         {currentIncident.isLive && (
-                          <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', background: 'rgba(235, 107, 39, 0.15)', color: 'var(--accent-orange)' }}>
-                            LIVE CORRELATION
+                          <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-muted)', border: '1px solid var(--border-subtle)', color: 'var(--text-secondary)' }}>
+                            Correlated
                           </span>
                         )}
                       </div>

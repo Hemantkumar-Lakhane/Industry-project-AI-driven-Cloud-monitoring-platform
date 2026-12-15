@@ -23,12 +23,12 @@ export const HumanActionCenter = ({
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
         <div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Shield size={14} style={{ color: 'var(--accent-orange)' }} />
-            Human-in-the-Loop Granular Actions
+          <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <Shield size={14} style={{ color: '#f06a1a' }} />
+            Response Actions
           </div>
           <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Take precision actions individually or apply the entire validated remediation playbook.
+            Preview the planned change first, run individual steps, or apply the full fix.
           </div>
         </div>
 
@@ -41,7 +41,7 @@ export const HumanActionCenter = ({
             title="Pre-validate remediation steps safely with zero cloud downtime"
           >
             <Search size={13} />
-            {executing ? 'Validating...' : 'Validate Fix (Dry Run)'}
+            {executing ? 'Previewing...' : 'Preview Changes'}
           </button>
 
           {(currentExecId || isHealed) && (
@@ -62,11 +62,11 @@ export const HumanActionCenter = ({
               className="figma-btn-primary"
               onClick={onAutoRemediate}
               disabled={executing}
-              style={{ padding: '8px 18px' }}
-              title="Execute full automated remediation playbook"
+              style={{ padding: '8px 18px', backgroundColor: '#f06a1a', borderColor: '#f06a1a' }}
+              title="Apply the recommended remediation steps"
             >
               <Wrench size={13} className={executing ? 'animate-spin' : ''} />
-              {executing ? 'Remediating...' : 'Apply Automated Remediation'}
+              {executing ? 'Applying...' : 'Apply Fix'}
             </button>
           ) : (
             <span style={{
@@ -74,13 +74,13 @@ export const HumanActionCenter = ({
               alignItems: 'center',
               gap: '6px',
               padding: '6px 14px',
-              borderRadius: '6px',
+              borderRadius: '999px',
               backgroundColor: 'var(--success-bg)',
               color: 'var(--success-color)',
               fontWeight: 600,
-              fontSize: '13px'
+              fontSize: '12.5px'
             }}>
-              <CheckCircle2 size={15} /> Contained & Secured
+              <CheckCircle2 size={14} /> Resolved
             </span>
           )}
         </div>

@@ -13,11 +13,11 @@ export const ExplainableCards = ({ explainable }) => {
       width: '100%',
       boxSizing: 'border-box'
     }}>
-      {/* CARD 1: What is this attack? */}
+      {/* CARD 1: What happened */}
       <div style={{
         padding: '16px',
-        borderRadius: '8px',
-        backgroundColor: 'var(--surface-muted)',
+        borderRadius: '10px',
+        backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
         display: 'flex',
         flexDirection: 'column',
@@ -28,8 +28,9 @@ export const ExplainableCards = ({ explainable }) => {
             width: '24px',
             height: '24px',
             borderRadius: '6px',
-            backgroundColor: 'rgba(217, 45, 32, 0.12)',
-            color: 'var(--sev-critical)',
+            backgroundColor: 'var(--surface-muted)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -39,7 +40,7 @@ export const ExplainableCards = ({ explainable }) => {
             1
           </div>
           <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-            1. What is this attack?
+            What happened
           </h4>
         </div>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0, flex: 1 }}>
@@ -50,11 +51,11 @@ export const ExplainableCards = ({ explainable }) => {
         </div>
       </div>
 
-      {/* CARD 2: Real Root Cause Analysis */}
+      {/* CARD 2: Root cause */}
       <div style={{
         padding: '16px',
-        borderRadius: '8px',
-        backgroundColor: 'var(--surface-muted)',
+        borderRadius: '10px',
+        backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
         display: 'flex',
         flexDirection: 'column',
@@ -65,8 +66,9 @@ export const ExplainableCards = ({ explainable }) => {
             width: '24px',
             height: '24px',
             borderRadius: '6px',
-            backgroundColor: 'rgba(240, 106, 26, 0.12)',
-            color: 'var(--accent-orange)',
+            backgroundColor: 'var(--surface-muted)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -76,7 +78,7 @@ export const ExplainableCards = ({ explainable }) => {
             2
           </div>
           <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-            2. Real Root Cause Analysis
+            Root cause
           </h4>
         </div>
         <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0, flex: 1 }}>
@@ -87,11 +89,11 @@ export const ExplainableCards = ({ explainable }) => {
         </div>
       </div>
 
-      {/* CARD 3: Automated Response Plan */}
+      {/* CARD 3: Recommended fix */}
       <div style={{
         padding: '16px',
-        borderRadius: '8px',
-        backgroundColor: 'var(--surface-muted)',
+        borderRadius: '10px',
+        backgroundColor: 'var(--surface-card)',
         border: '1px solid var(--border-subtle)',
         display: 'flex',
         flexDirection: 'column',
@@ -102,8 +104,9 @@ export const ExplainableCards = ({ explainable }) => {
             width: '24px',
             height: '24px',
             borderRadius: '6px',
-            backgroundColor: 'rgba(16, 185, 129, 0.12)',
-            color: 'var(--success-color)',
+            backgroundColor: 'var(--surface-muted)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-primary)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -113,7 +116,7 @@ export const ExplainableCards = ({ explainable }) => {
             3
           </div>
           <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-            3. Automated Containment Steps
+            Recommended fix
           </h4>
         </div>
         <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.55, flex: 1 }}>

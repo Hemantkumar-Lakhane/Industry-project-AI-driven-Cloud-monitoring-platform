@@ -2235,9 +2235,9 @@ a,
 }
 
 .overview-engine-card:not(.has-alert):hover .overview-engine-btn {
-  border-color: #f06a1a !important;
-  color: #f06a1a !important;
-  background-color: #fff7ed !important;
+  border-color: var(--accent-orange) !important;
+  color: var(--accent-orange) !important;
+  background-color: var(--accent-orange-subtle) !important;
 }
 
 .overview-engines-grid {

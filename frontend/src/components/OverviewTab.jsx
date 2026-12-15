@@ -1180,9 +1180,9 @@ const OverviewTab = ({
               fontWeight: 600,
               padding: '8px 16px',
               borderRadius: '8px',
-              backgroundColor: '#0f172a',
-              color: '#ffffff',
-              border: '1px solid #0f172a',
+              backgroundColor: 'var(--text-primary)',
+              color: 'var(--surface-card)',
+              border: '1px solid var(--text-primary)',
               display: 'inline-flex',
               alignItems: 'center',
               gap: '7px',
@@ -1262,9 +1262,9 @@ const OverviewTab = ({
                     fontWeight: 600,
                     padding: '2px 9px',
                     borderRadius: '999px',
-                    color: groupAlertTotal > 0 ? '#b42318' : '#027a48',
-                    backgroundColor: groupAlertTotal > 0 ? '#fef3f2' : '#ecfdf3',
-                    border: groupAlertTotal > 0 ? '1px solid #fecdca' : '1px solid #a6f4c5'
+                    color: groupAlertTotal > 0 ? 'var(--sev-critical)' : 'var(--success-color)',
+                    backgroundColor: groupAlertTotal > 0 ? 'var(--sev-critical-bg)' : 'var(--success-bg)',
+                    border: groupAlertTotal > 0 ? '1px solid rgba(220, 38, 38, 0.35)' : '1px solid rgba(18, 183, 106, 0.3)'
                   }}>
                     {groupAlertTotal > 0 ? `${groupAlertTotal} Active Alert${groupAlertTotal > 1 ? 's' : ''}` : 'All Clear'}
                   </span>
@@ -1294,7 +1294,7 @@ const OverviewTab = ({
                 <div style={{
                   width: '100%',
                   aspectRatio: '16 / 9',
-                  backgroundColor: catCount > 0 ? '#fef2f2' : '#f8fafc',
+                  backgroundColor: '#ffffff',
                   borderBottom: '1px solid var(--border-subtle)',
                   overflow: 'hidden',
                   position: 'relative'
@@ -1374,16 +1374,16 @@ const OverviewTab = ({
                     <span style={{
                       fontSize: '11px',
                       fontWeight: 700,
-                      color: '#b42318',
+                      color: 'var(--sev-critical)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
-                      backgroundColor: '#fef3f2',
+                      backgroundColor: 'var(--sev-critical-bg)',
                       padding: '3px 8px',
                       borderRadius: '999px',
-                      border: '1px solid #fecdca'
+                      border: '1px solid rgba(220, 38, 38, 0.35)'
                     }}>
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#dc2626' }} />
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--sev-critical)' }} />
                       {catCount} Active Alert{catCount > 1 ? 's' : ''}
                     </span>
                   ) : (
@@ -1395,7 +1395,7 @@ const OverviewTab = ({
                       alignItems: 'center',
                       gap: '6px'
                     }}>
-                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#12b76a' }} />
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'var(--success-color)' }} />
                       All Clear
                     </span>
                   )}
@@ -1407,7 +1407,7 @@ const OverviewTab = ({
                       onNavigateTab && onNavigateTab('alerts', cat.key);
                     }}
                     style={{
-                      background: catCount > 0 ? '#dc2626' : '#ffffff',
+                      background: catCount > 0 ? '#dc2626' : 'var(--surface-card)',
                       border: catCount > 0 ? '1px solid #dc2626' : '1px solid var(--border-strong)',
                       padding: '5px 10px',
                       borderRadius: '6px',
