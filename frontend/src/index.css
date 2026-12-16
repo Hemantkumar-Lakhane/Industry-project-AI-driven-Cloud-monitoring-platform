@@ -122,7 +122,7 @@ html, body {
   min-height: 100vh;
   max-width: 100vw;
   width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -132,7 +132,7 @@ html, body {
   min-height: 100vh;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
   background-color: var(--bg-color);
 }
 
@@ -144,10 +144,13 @@ html, body {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  min-height: 100vh;
+  height: 100vh;
+  align-self: flex-start;
   position: sticky;
   top: 0;
   padding: 16px 12px;
+  box-sizing: border-box;
+  overflow-y: auto;
   transition: width 0.2s ease;
   z-index: 30;
 }
@@ -301,7 +304,7 @@ html, body {
   min-width: 0;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
   background-color: var(--bg-color);
 }
 
@@ -464,7 +467,7 @@ html, body {
   width: 100%;
   margin: 0 auto;
   box-sizing: border-box;
-  overflow-x: hidden;
+  overflow-x: clip;
   min-width: 0;
 }
 
@@ -2487,4 +2490,68 @@ a,
 .filter-dd-check {
   color: #f06a1a;
   flex-shrink: 0;
+}
+
+/* Top Slim Loading Progress Bar */
+.top-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 9999;
+  background: rgba(240, 106, 26, 0.16);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.top-progress-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 38%;
+  background: linear-gradient(90deg, transparent, #f06a1a, #fb923c, transparent);
+  animation: top-progress-slide 1.15s ease-in-out infinite;
+}
+
+@keyframes top-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(360%); }
+}
+
+/* Shimmer Skeleton Placeholders */
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background-color: var(--surface-muted);
+}
+
+.skeleton-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  animation: skeleton-shimmer 1.35s infinite;
+}
+
+.theme-dark .skeleton-block::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.08),
+    transparent
+  );
+}
+
+@keyframes skeleton-shimmer {
+  100% { transform: translateX(100%); }
 }

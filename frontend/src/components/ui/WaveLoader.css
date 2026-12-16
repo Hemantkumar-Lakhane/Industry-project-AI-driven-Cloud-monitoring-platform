@@ -1,0 +1,77 @@
+/*
+ * From Uiverse.io by satyamchaudharydev - https://uiverse.io/satyamchaudharydev/ugly-bulldog-75
+ * MIT License, Copyright (c) satyamchaudharydev (satyam)
+ */
+
+.ram-wave-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ram-wave-loader {
+  --speed-of-animation: 0.9s;
+  --bar-1: #f06a1a;
+  --bar-2: #fb923c;
+  --bar-3: #64748b;
+  --bar-4: #3b82f6;
+  --bar-5: #10b981;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+}
+
+.ram-wave-md .ram-wave-loader {
+  gap: 5px;
+  height: 36px;
+}
+
+.ram-wave-loader span {
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--bar-1);
+  animation: ram-wave-scale var(--speed-of-animation) ease-in-out infinite;
+}
+
+.ram-wave-md .ram-wave-loader span {
+  width: 4px;
+  height: 32px;
+}
+
+.ram-wave-loader span:nth-child(2) {
+  background: var(--bar-2);
+  animation-delay: -0.8s;
+}
+
+.ram-wave-loader span:nth-child(3) {
+  background: var(--bar-3);
+  animation-delay: -0.7s;
+}
+
+.ram-wave-loader span:nth-child(4) {
+  background: var(--bar-4);
+  animation-delay: -0.6s;
+}
+
+.ram-wave-loader span:nth-child(5) {
+  background: var(--bar-5);
+  animation-delay: -0.5s;
+}
+
+.ram-wave-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+@keyframes ram-wave-scale {
+  0%, 40%, 100% {
+    transform: scaleY(0.18);
+  }
+  20% {
+    transform: scaleY(1);
+  }
+}

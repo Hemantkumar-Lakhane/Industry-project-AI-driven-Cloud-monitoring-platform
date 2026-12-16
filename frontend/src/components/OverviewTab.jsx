@@ -42,6 +42,7 @@ const ATTACK_CATEGORIES_CATALOG = [
 ];
 
 import { ErrorBoundary } from './SharedComponents';
+import WaveLoader from './ui/WaveLoader';
 import React, { useState } from 'react';
 import { ArrowRight, RefreshCw, Calendar, ExternalLink, ShieldCheck, AlertTriangle, Layers, Cloud, Key, CheckCircle, ChevronRight, Zap, X, FileText, Check, Activity, PieChart, BarChart3, TrendingUp, ShieldAlert, Cpu } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
@@ -316,16 +317,45 @@ const OverviewTab = ({
 
   const sourceSegments = React.useMemo(() => {
     if (totalFindings === 0) return [];
-    const cloudTrailCount = findings.filter(f => (f.data_source || '').toUpperCase().includes('CLOUDTRAIL') || (f.attack_category || '').toLowerCase().includes('cloudtrail')).length;
-    const cspmCount = findings.filter(f => (f.attack_category || '').toLowerCase().includes('cspm') || (f.finding_id || '').startsWith('CSPM')).length;
-    const ciemCount = findings.filter(f => (f.attack_category || '').toLowerCase().includes('ciem') || (f.finding_id || '').startsWith('CIEM')).length;
-    const vpcCount = Math.max(0, totalFindings - cloudTrailCount - cspmCount - ciemCount);
+    let cspmCount = 0;
+    let ciemCount = 0;
+    let cloudTrailCount = 0;
+    let vpcCount = 0;
+
+    for (const f of findings) {
+      const cat = (f.attack_category || '').toLowerCase();
+      const fid = (f.finding_id || '').toUpperCase();
+      const src = (f.data_source || '').toUpperCase();
+
+      if (cat.includes('cspm') || cat.includes('misconfig') || fid.includes('CSPM')) {
+        cspmCount += 1;
+      } else if (
+        cat.includes('ciem') ||
+        cat.includes('iam') ||
+        cat.includes('privilege') ||
+        cat.includes('brute') ||
+        cat.includes('takeover') ||
+        fid.includes('CIEM')
+      ) {
+        ciemCount += 1;
+      } else if (
+        src.includes('CLOUDTRAIL') ||
+        cat.includes('cloudtrail') ||
+        cat.includes('api') ||
+        cat.includes('tamper') ||
+        fid.includes('FIND-API')
+      ) {
+        cloudTrailCount += 1;
+      } else {
+        vpcCount += 1;
+      }
+    }
 
     const items = [
-      { key: 'cspm', label: 'AWS Posture (CSPM)', count: cspmCount, color: '#30d158' },
-      { key: 'cloudtrail', label: 'CloudTrail Audit', count: cloudTrailCount, color: '#f06a1a' },
-      { key: 'ciem', label: 'Identity / CIEM', count: ciemCount, color: '#bf5af2' },
-      { key: 'workload', label: 'Workload & VPC', count: vpcCount, color: '#0a84ff' },
+      { key: 'cspm', label: 'Cloud Posture', count: cspmCount, color: '#10b981' },
+      { key: 'cloudtrail', label: 'CloudTrail & API', count: cloudTrailCount, color: '#f06a1a' },
+      { key: 'ciem', label: 'Identity & Access', count: ciemCount, color: '#8b5cf6' },
+      { key: 'workload', label: 'Workload & Network', count: vpcCount, color: '#3b82f6' },
     ].filter(i => i.count > 0);
 
     const total = items.reduce((acc, i) => acc + i.count, 0) || 1;
@@ -353,6 +383,43 @@ const OverviewTab = ({
   const centerLabel = activeHoveredItem
     ? `${activeHoveredItem.label.toUpperCase()} (${activeHoveredItem.pct}%)`
     : (totalFindings === 0 ? 'NO THREATS' : (donutView === 'severity' ? 'TOTAL THREATS' : 'COVERAGE'));
+
+  // Initial loading skeleton (placed after all hooks to satisfy Rules of Hooks)
+  if (findingsLoading && (!findings || findings.length === 0)) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }} aria-busy="true" aria-label="Loading security overview">
+        <div className="figma-card" style={{ padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <WaveLoader size="sm" label="Fetching cloud security events and posture metrics..." />
+          <div style={{ display: 'flex', gap: '10px' }}>
+            <div className="skeleton-block" style={{ width: '68px', height: '16px' }} />
+            <div className="skeleton-block" style={{ width: '68px', height: '16px' }} />
+            <div className="skeleton-block" style={{ width: '68px', height: '16px' }} />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '16px' }}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="figma-card" style={{ padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="skeleton-block" style={{ width: '90px', height: '12px' }} />
+              <div className="skeleton-block" style={{ width: '64px', height: '30px' }} />
+              <div className="skeleton-block" style={{ width: '130px', height: '12px' }} />
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+          <div className="figma-card" style={{ padding: '20px', height: '270px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="skeleton-block" style={{ width: '160px', height: '16px' }} />
+            <div className="skeleton-block" style={{ width: '100%', flex: 1 }} />
+          </div>
+          <div className="figma-card" style={{ padding: '20px', height: '270px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="skeleton-block" style={{ width: '190px', height: '16px' }} />
+            <div className="skeleton-block" style={{ width: '140px', height: '140px', borderRadius: '50%', margin: 'auto' }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -1084,7 +1151,7 @@ const OverviewTab = ({
 
           <div
             className="figma-side-item"
-            onClick={() => onNavigateTab && onNavigateTab('alerts')}
+            onClick={() => onNavigateTab && onNavigateTab('alerts', 'cloud_misconfiguration')}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <div className="figma-side-item-icon">
@@ -1104,7 +1171,7 @@ const OverviewTab = ({
 
           <div
             className="figma-side-item"
-            onClick={() => onNavigateTab && onNavigateTab('alerts')}
+            onClick={() => onNavigateTab && onNavigateTab('alerts', 'iam_privilege_escalation')}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <div className="figma-side-item-icon">

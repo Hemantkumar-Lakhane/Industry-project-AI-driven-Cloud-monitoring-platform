@@ -97,7 +97,7 @@ const App = () => {
 
   // Category 1 & Detector Findings State
   const [findings, setFindings] = useState([]);
-  const [findingsLoading, setFindingsLoading] = useState(false);
+  const [findingsLoading, setFindingsLoading] = useState(true);
   const [findingsError, setFindingsError] = useState(null);
   const [findingsAttackMode, setFindingsAttackMode] = useState(0);
 
@@ -796,6 +796,9 @@ const App = () => {
 
       {/* 2. MAIN LAYOUT SHELL */}
       <div className="figma-main-layout">
+        {(loading || findingsLoading) && (
+          <div className="top-progress-bar" aria-hidden="true" />
+        )}
         {/* TOP HEADER (SEARCH + USER CHIP + LIGHT/DARK TOGGLE) */}
         <header className="figma-top-header">
           <button
