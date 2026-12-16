@@ -59,8 +59,10 @@ from engines.localstack_engine import (
     get_localstack_status, is_localstack_running
 )
 from engines.cloud_connector import (
-    probe_cloud_connectivity, configure_cloud_credentials,
-    run_production_cspm_scan, run_production_ciem_scan
+    probe_cloud_connectivity, probe_all_cloud_providers,
+    configure_cloud_credentials,
+    run_production_cspm_scan, run_production_ciem_scan,
+    run_gcp_cspm_scan, run_azure_cspm_scan,
 )
 from engines.cloudtrail_ingestor import (
     ingest_cloudtrail_events, normalize_cloudtrail_record
@@ -3943,9 +3945,11 @@ def api_get_cloud_status(
 ):
     user = _extract_user(authorization, credentials)
     org_id = user.get("org_id") if user else None
+    providers = probe_all_cloud_providers(org_id=org_id)
     return {
         "status": "success",
-        "probe": probe_cloud_connectivity(force_refresh=True, org_id=org_id)
+        "probe": providers["aws"],
+        "providers": providers,
     }
 
 
@@ -3967,9 +3971,25 @@ def api_post_cloud_connect(
     # If successfully connected, execute initial live scan for the tenant
     if probe_result.get("status") == "CONNECTED" and org_id:
         try:
-            live_cspm = run_production_cspm_scan(org_id=org_id)
+            prov = str(probe_result.get("provider") or config.get("provider") or "aws").lower()
+            if prov == "gcp":
+                live_cspm = run_gcp_cspm_scan(org_id=org_id)
+                data_src = "LIVE_GCP"
+                det_method = "live_gcp_cloud_audit"
+                principal_prefix = "gcp:project::"
+            elif prov == "azure":
+                live_cspm = run_azure_cspm_scan(org_id=org_id)
+                data_src = "LIVE_AZURE"
+                det_method = "live_azure_cloud_audit"
+                principal_prefix = "azure:sub::"
+            else:
+                live_cspm = run_production_cspm_scan(org_id=org_id)
+                data_src = "LIVE_AWS"
+                det_method = "live_aws_cloud_audit"
+                principal_prefix = "aws:iam::"
+
             now_ts = datetime.now(timezone.utc).isoformat()
-            acct_id = probe_result.get("account_id") or "AWS-Tenant"
+            acct_id = probe_result.get("account_id") or f"{prov.upper()}-Tenant"
             db_findings = []
             for f in live_cspm:
                 db_findings.append({
@@ -3981,12 +4001,12 @@ def api_post_cloud_connect(
                     "description": f.get("description"),
                     "severity": f.get("severity", "high"),
                     "confidence": 1.0,
-                    "detection_method": "live_aws_cloud_audit",
+                    "detection_method": det_method,
                     "status": "open",
                     "affected_resource": f.get("resource"),
-                    "affected_principal": f"aws:iam::{acct_id}",
+                    "affected_principal": f"{principal_prefix}{acct_id}",
                     "playbook_id": "PB-MC-005",
-                    "data_source": "LIVE_AWS",
+                    "data_source": data_src,
                     "evidence": {"remediation": f.get("remediation"), "rule": f.get("vulnerability_id")},
                     "verification_status": "LIVE_VERIFIED"
                 })
@@ -4008,14 +4028,35 @@ def api_post_cloud_connect(
     description="Executes production CSPM audit across AWS S3 public access blocks, EC2 security group rules, and RDS encryption."
 )
 def api_run_live_cspm(
+    provider: str = "aws",
     authorization: Optional[str] = Header(None, description="Admin/Analyst Bearer token"),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
 ):
     user = _require_permission(authorization, "cloud:scan", credentials)
     org_id = user.get("org_id") if user else None
-    findings = run_production_cspm_scan(org_id=org_id)
-    probe = probe_cloud_connectivity(org_id=org_id)
-    acct_id = probe.get("account_id") or "AWS-Tenant"
+    prov = (provider or "aws").lower()
+    if prov == "gcp":
+        findings = run_gcp_cspm_scan(org_id=org_id)
+        providers = probe_all_cloud_providers(org_id=org_id)
+        probe = providers["gcp"]
+        data_src = "LIVE_GCP_CONNECTED"
+        det_method = "live_gcp_cloud_audit"
+        principal_prefix = "gcp:project::"
+    elif prov == "azure":
+        findings = run_azure_cspm_scan(org_id=org_id)
+        providers = probe_all_cloud_providers(org_id=org_id)
+        probe = providers["azure"]
+        data_src = "LIVE_AZURE_CONNECTED"
+        det_method = "live_azure_cloud_audit"
+        principal_prefix = "azure:sub::"
+    else:
+        findings = run_production_cspm_scan(org_id=org_id)
+        probe = probe_cloud_connectivity(org_id=org_id)
+        data_src = "LIVE_AWS_CONNECTED"
+        det_method = "live_aws_cloud_audit"
+        principal_prefix = "aws:iam::"
+
+    acct_id = probe.get("account_id") or f"{prov.upper()}-Tenant"
     now_ts = datetime.now(timezone.utc).isoformat()
     db_findings = []
     for f in findings:
@@ -4028,12 +4069,12 @@ def api_run_live_cspm(
             "description": f.get("description"),
             "severity": f.get("severity", "high"),
             "confidence": 1.0,
-            "detection_method": "live_aws_cloud_audit",
+            "detection_method": det_method,
             "status": "open",
             "affected_resource": f.get("resource"),
-            "affected_principal": f"aws:iam::{acct_id}",
+            "affected_principal": f"{principal_prefix}{acct_id}",
             "playbook_id": "PB-MC-005",
-            "data_source": "LIVE_AWS_CONNECTED",
+            "data_source": data_src,
             "evidence": {"remediation": f.get("remediation"), "rule": f.get("vulnerability_id")},
             "verification_status": "LIVE_VERIFIED"
         })

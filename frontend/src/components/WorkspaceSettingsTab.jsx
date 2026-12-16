@@ -1,373 +1,289 @@
 import React, { useState } from 'react';
-import { Shield, Sun, Moon, Building2, Sliders, CheckCircle2, ShieldCheck, Lock, Activity, Eye, Zap } from 'lucide-react';
+import {
+  Bell,
+  Building2,
+  CheckCircle2,
+  Moon,
+  ShieldCheck,
+  Sun
+} from 'lucide-react';
+
+const SENSITIVITY_PRESETS = [
+  {
+    id: 'strict',
+    title: 'Strict',
+    desc: 'Flag more early warnings and minor anomalies.'
+  },
+  {
+    id: 'balanced',
+    title: 'Balanced',
+    desc: 'Recommended. Catches real threats with low noise.'
+  },
+  {
+    id: 'quiet',
+    title: 'Quiet',
+    desc: 'Alert only on high-confidence critical incidents.'
+  }
+];
 
 const WorkspaceSettingsTab = ({ user, theme, onToggleTheme, showToast }) => {
-  const [windowSec, setWindowSec] = useState(60);
-  const [failThreshold, setFailThreshold] = useState(5);
-  const [anomalyThreshold, setAnomalyThreshold] = useState(70);
-  const [safeDryRun, setSafeDryRun] = useState(true);
-  const [autoAuditLog, setAutoAuditLog] = useState(true);
+  const storageKey = `ram_workspace_prefs_${user?.username || 'default'}`;
+
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore storage read error
+    }
+    return {
+      sensitivity: 'balanced',
+      emailAlerts: true,
+      alertEmail: user?.email || '',
+      previewBeforeFix: true
+    };
+  });
 
   const handleSave = () => {
-    if (showToast) showToast('Workspace settings saved successfully', 'success');
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(prefs));
+    } catch {
+      // ignore storage write error
+    }
+    if (showToast) showToast('Workspace preferences saved.', 'success');
   };
 
   return (
-    <div className="animate-fade-in" style={{ maxWidth: '1100px' }}>
-      {/* 1. WORKSPACE ORGANIZATION PROFILE */}
-      <div className="figma-card" style={{ marginBottom: '24px', padding: '20px 24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{
-              width: '46px',
-              height: '46px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(240, 106, 26, 0.1)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--accent-orange)'
-            }}>
-              <Building2 size={24} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <h3 style={{ fontSize: '17px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                  {user?.company_name || 'RAM Security Workspace'}
-                </h3>
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '2px 8px',
-                  borderRadius: '4px',
-                  backgroundColor: 'rgba(52, 199, 89, 0.12)',
-                  color: 'var(--success-color)'
-                }}>
-                  ACTIVE & MONITORED
-                </span>
-              </div>
-              <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '4px', margin: 0 }}>
-                Tenant: <code style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{user?.org_id || 'org_main'}</code> · Region: <code style={{ color: 'var(--text-primary)', fontWeight: 600 }}>ap-southeast-2 (Sydney)</code> · User: <code style={{ color: 'var(--text-primary)' }}>{user?.username || 'Security Officer'}</code>
-              </p>
-            </div>
+    <div className="animate-fade-in" style={{ maxWidth: '1040px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* 1. Workspace & Account Summary */}
+      <div className="figma-card" style={{ padding: '18px 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div style={{
+            width: '44px',
+            height: '44px',
+            borderRadius: '10px',
+            backgroundColor: 'var(--accent-orange-subtle)',
+            color: 'var(--accent-orange)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}>
+            <Building2 size={22} />
           </div>
-
-          <button className="figma-btn-primary" onClick={handleSave} style={{ padding: '8px 18px', fontSize: '13px' }}>
-            Save changes
-          </button>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h3 style={{ fontSize: '16.5px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                {user?.company_name || 'Security Workspace'}
+              </h3>
+              <span style={{
+                fontSize: '11px',
+                fontWeight: 600,
+                padding: '2px 8px',
+                borderRadius: '999px',
+                backgroundColor: 'var(--success-bg)',
+                color: 'var(--success-color)'
+              }}>
+                Active
+              </span>
+            </div>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '3px 0 0' }}>
+              Signed in as <strong>{user?.full_name || user?.username || 'User'}</strong>
+              {user?.email ? ` (${user.email})` : ''}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* 2. MAIN 2-COLUMN CONFIGURATION GRID */}
-      <div className="figma-grid-2col" style={{ gap: '24px' }}>
-        {/* Left Column: Detector & Workload Thresholds */}
-        <div className="figma-card" style={{ padding: '22px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '18px', paddingBottom: '14px', borderBottom: '1px solid var(--border-subtle)' }}>
-            <Sliders size={18} style={{ color: 'var(--accent-orange)' }} />
-            <div>
-              <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                Detection & Sensitivity Thresholds
-              </h3>
-              <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                Fine-tune continuous inspection parameters across authentication and API streams
-              </span>
-            </div>
-          </div>
-
-          {/* Control 1: Evaluation Window */}
-          <div style={{ marginBottom: '22px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <div>
-                <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Sliding evaluation window
-                </label>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
-                  Time horizon for aggregating authentication and API telemetry per identity
-                </div>
-              </div>
-              <span style={{
-                fontSize: '12px',
-                fontWeight: 700,
-                color: 'var(--accent-orange)',
-                backgroundColor: 'rgba(240, 106, 26, 0.1)',
-                padding: '3px 10px',
-                borderRadius: '6px'
-              }}>
-                {windowSec} seconds
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
-              <input
-                type="range"
-                min="15"
-                max="300"
-                step="15"
-                value={windowSec}
-                onChange={(e) => setWindowSec(Number(e.target.value))}
-                style={{ flex: 1, accentColor: 'var(--accent-orange)', cursor: 'pointer' }}
-              />
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setWindowSec(Math.max(15, windowSec - 15))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  -
-                </button>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setWindowSec(Math.min(300, windowSec + 15))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              <span>15s (Aggressive)</span>
-              <span>60s (Recommended)</span>
-              <span>300s (Extended)</span>
-            </div>
-          </div>
-
-          {/* Control 2: Alert Threshold */}
-          <div style={{ marginBottom: '22px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <div>
-                <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Threat alert escalation threshold
-                </label>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
-                  Minimum anomalous event count required to escalate to high-priority alert
-                </div>
-              </div>
-              <span style={{
-                fontSize: '12px',
-                fontWeight: 700,
-                color: 'var(--accent-orange)',
-                backgroundColor: 'rgba(240, 106, 26, 0.1)',
-                padding: '3px 10px',
-                borderRadius: '6px'
-              }}>
-                {failThreshold} events
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
-              <input
-                type="range"
-                min="3"
-                max="20"
-                step="1"
-                value={failThreshold}
-                onChange={(e) => setFailThreshold(Number(e.target.value))}
-                style={{ flex: 1, accentColor: 'var(--accent-orange)', cursor: 'pointer' }}
-              />
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setFailThreshold(Math.max(3, failThreshold - 1))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  -
-                </button>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setFailThreshold(Math.min(20, failThreshold + 1))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              <span>3 events (Strict)</span>
-              <span>5 events (Default)</span>
-              <span>20 events (High Volume)</span>
-            </div>
-          </div>
-
-          {/* Control 3: Anomaly Score Cutoff */}
+      {/* 2. Main 2-Column Settings Grid */}
+      <div className="figma-grid-2col" style={{ gap: '20px' }}>
+        {/* Left: Alert Sensitivity & Fix Safety */}
+        <div className="figma-card" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-              <div>
-                <label style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  Automated containment sensitivity
-                </label>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
-                  Minimum confidence score to propose automated response playbook
-                </div>
-              </div>
-              <span style={{
-                fontSize: '12px',
-                fontWeight: 700,
-                color: 'var(--accent-orange)',
-                backgroundColor: 'rgba(240, 106, 26, 0.1)',
-                padding: '3px 10px',
-                borderRadius: '6px'
-              }}>
-                {(anomalyThreshold / 100).toFixed(2)}
-              </span>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
-              <input
-                type="range"
-                min="40"
-                max="95"
-                step="5"
-                value={anomalyThreshold}
-                onChange={(e) => setAnomalyThreshold(Number(e.target.value))}
-                style={{ flex: 1, accentColor: 'var(--accent-orange)', cursor: 'pointer' }}
-              />
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setAnomalyThreshold(Math.max(40, anomalyThreshold - 5))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  -
-                </button>
-                <button
-                  type="button"
-                  className="figma-btn-secondary"
-                  onClick={() => setAnomalyThreshold(Math.min(95, anomalyThreshold + 5))}
-                  style={{ padding: '2px 8px', fontSize: '12px' }}
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-              <span>0.40 (Sensitive)</span>
-              <span>0.70 (Balanced)</span>
-              <span>0.95 (High Precision)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Theme & Execution Safeguards */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Appearance Card */}
-          <div className="figma-card" style={{ padding: '22px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-              {theme === 'dark' ? <Moon size={18} style={{ color: 'var(--accent-orange)' }} /> : <Sun size={18} style={{ color: 'var(--accent-orange)' }} />}
-              <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                Appearance & Theme
-              </h3>
-            </div>
-            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Choose your preferred visual console interface styling.
+            <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+              Alert Sensitivity
+            </h3>
+            <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+              Choose how sensitive threat monitoring should be for your workspace.
             </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div
-                onClick={() => { if (theme !== 'light') onToggleTheme(); }}
-                style={{
-                  border: theme === 'light' ? '2px solid var(--accent-orange)' : '1px solid var(--border-subtle)',
-                  borderRadius: '8px',
-                  padding: '14px',
-                  backgroundColor: theme === 'light' ? 'rgba(240, 106, 26, 0.05)' : 'var(--surface-muted)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                    <Sun size={16} /> Light Theme
-                  </div>
-                  {theme === 'light' && <CheckCircle2 size={16} style={{ color: 'var(--accent-orange)' }} />}
-                </div>
-                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                  Clean, high-contrast white & slate interface
-                </span>
-              </div>
-
-              <div
-                onClick={() => { if (theme !== 'dark') onToggleTheme(); }}
-                style={{
-                  border: theme === 'dark' ? '2px solid var(--accent-orange)' : '1px solid var(--border-subtle)',
-                  borderRadius: '8px',
-                  padding: '14px',
-                  backgroundColor: theme === 'dark' ? 'rgba(240, 106, 26, 0.05)' : 'var(--surface-muted)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  transition: 'all 0.15s ease'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                    <Moon size={16} /> Dark Theme
-                  </div>
-                  {theme === 'dark' && <CheckCircle2 size={16} style={{ color: 'var(--accent-orange)' }} />}
-                </div>
-                <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                  Low-glare dark console for SOC workstations
-                </span>
-              </div>
-            </div>
           </div>
 
-          {/* Safety Safeguards Card */}
-          <div className="figma-card" style={{ padding: '22px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-              <ShieldCheck size={18} style={{ color: 'var(--accent-orange)' }} />
-              <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                Response Safeguards & Governance
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+            {SENSITIVITY_PRESETS.map((preset) => {
+              const selected = prefs.sensitivity === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setPrefs((p) => ({ ...p, sensitivity: preset.id }))}
+                  style={{
+                    textAlign: 'left',
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    backgroundColor: selected ? 'var(--accent-orange-subtle)' : 'var(--surface-muted)',
+                    border: selected ? '1.5px solid var(--accent-orange)' : '1px solid var(--border-subtle)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {preset.title}
+                    </span>
+                    {selected && <CheckCircle2 size={14} style={{ color: 'var(--accent-orange)' }} />}
+                  </div>
+                  <span style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                    {preset.desc}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '16px' }}>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={prefs.previewBeforeFix}
+                onChange={(e) => setPrefs((p) => ({ ...p, previewBeforeFix: e.target.checked }))}
+                style={{ width: '16px', height: '16px', marginTop: '2px', accentColor: 'var(--accent-orange)', cursor: 'pointer' }}
+              />
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <ShieldCheck size={14} style={{ color: 'var(--success-color)' }} />
+                  Always preview changes before applying a fix
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Shows the exact resource and change first so nothing is modified unexpectedly.
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        {/* Right: Notifications & Appearance */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="figma-card" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Bell size={16} style={{ color: 'var(--accent-orange)' }} />
+              <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                Notifications
               </h3>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={safeDryRun}
-                  onChange={(e) => setSafeDryRun(e.target.checked)}
-                  style={{ accentColor: 'var(--accent-orange)', marginTop: '3px' }}
-                />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Safe Dry-Run Pre-Execution Simulation
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                    Simulates all containment playbooks and shows blast-radius diffs before executing changes.
-                  </div>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={prefs.emailAlerts}
+                onChange={(e) => setPrefs((p) => ({ ...p, emailAlerts: e.target.checked }))}
+                style={{ width: '16px', height: '16px', marginTop: '2px', accentColor: 'var(--accent-orange)', cursor: 'pointer' }}
+              />
+              <div>
+                <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Email me on critical incidents
                 </div>
-              </label>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Receive an immediate alert when high-risk activity is detected.
+                </div>
+              </div>
+            </label>
 
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer' }}>
+            {prefs.emailAlerts && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label htmlFor="ws-alert-email" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                  Alert recipient email
+                </label>
                 <input
-                  type="checkbox"
-                  checked={autoAuditLog}
-                  onChange={(e) => setAutoAuditLog(e.target.checked)}
-                  style={{ accentColor: 'var(--accent-orange)', marginTop: '3px' }}
+                  id="ws-alert-email"
+                  type="email"
+                  value={prefs.alertEmail}
+                  onChange={(e) => setPrefs((p) => ({ ...p, alertEmail: e.target.value }))}
+                  placeholder="you@company.com"
+                  style={{
+                    minHeight: '38px',
+                    padding: '0 12px',
+                    borderRadius: '8px',
+                    border: '1px solid var(--border-strong)',
+                    backgroundColor: 'var(--surface-card)',
+                    color: 'var(--text-primary)',
+                    fontSize: '13.5px'
+                  }}
                 />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Immutable Audit Trail Logging
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                    Maintains cryptographically verifiable records of all scans, detections, and user approvals.
-                  </div>
-                </div>
-              </label>
+              </div>
+            )}
+          </div>
+
+          <div className="figma-card" style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                Appearance
+              </h3>
+              <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+                Switch between light and dark console themes.
+              </p>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => theme !== 'light' && onToggleTheme && onToggleTheme()}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  backgroundColor: theme === 'light' ? 'var(--accent-orange-subtle)' : 'var(--surface-muted)',
+                  border: theme === 'light' ? '1.5px solid var(--accent-orange)' : '1px solid var(--border-subtle)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  color: 'var(--text-primary)'
+                }}
+              >
+                <Sun size={16} style={{ color: theme === 'light' ? 'var(--accent-orange)' : 'var(--text-tertiary)' }} />
+                <span>Light</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => theme !== 'dark' && onToggleTheme && onToggleTheme()}
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  backgroundColor: theme === 'dark' ? 'var(--accent-orange-subtle)' : 'var(--surface-muted)',
+                  border: theme === 'dark' ? '1.5px solid var(--accent-orange)' : '1px solid var(--border-subtle)',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13.5px',
+                  fontWeight: 600,
+                  color: 'var(--text-primary)'
+                }}
+              >
+                <Moon size={16} style={{ color: theme === 'dark' ? 'var(--accent-orange)' : 'var(--text-tertiary)' }} />
+                <span>Dark</span>
+              </button>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Single Bottom Save Action */}
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button
+          type="button"
+          className="figma-btn-primary"
+          onClick={handleSave}
+          style={{ padding: '9px 20px', fontSize: '13.5px', fontWeight: 600 }}
+        >
+          Save preferences
+        </button>
       </div>
     </div>
   );

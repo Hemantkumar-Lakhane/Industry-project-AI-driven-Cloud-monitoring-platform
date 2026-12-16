@@ -66,13 +66,18 @@ def configure_cloud_credentials(config: Dict[str, Any], org_id: Optional[str] = 
     Dynamically configure or switch cloud connection credentials for an organization.
     Tests caller identity with STS first; if valid, persists to tenant_cloud_connections in DB.
     """
+    provider = str(config.get("provider", "aws")).lower()
+    if provider == "gcp":
+        return configure_gcp_credentials(config, org_id=org_id)
+    if provider == "azure":
+        return configure_azure_credentials(config, org_id=org_id)
+
     global _DYNAMIC_CLOUD_CONFIG
     for k in ("provider", "target_account_id", "role_name", "role_arn", "external_id",
               "region", "access_key_id", "secret_access_key", "session_token", "localstack_endpoint"):
         if k in config and config[k] is not None:
             _DYNAMIC_CLOUD_CONFIG[k] = str(config[k]).strip()
 
-    provider = str(config.get("provider", "aws")).lower()
     reg = str(config.get("region", "ap-southeast-2")).strip()
     key_id = str(config.get("access_key_id", "")).strip()
     sec_key = str(config.get("secret_access_key", "")).strip()
@@ -744,4 +749,471 @@ def get_localstack_status() -> dict:
             "mode": "cloud_policy_engine",
             "message": "Cloud Policy Audit Engine Active (AWS Emulation Fallback)"
         }
+
+
+# ── Google Cloud Platform (GCP) Connector & Posture Audit ────────────────────
+
+def _get_gcp_access_token(sa_info: Dict[str, Any]) -> str:
+    """Mint a short-lived OAuth2 access token from a GCP Service Account JSON dict."""
+    from google.oauth2 import service_account
+    from google.auth.transport.requests import Request as GoogleAuthRequest
+
+    creds = service_account.Credentials.from_service_account_info(
+        sa_info,
+        scopes=["https://www.googleapis.com/auth/cloud-platform.read-only"],
+    )
+    creds.refresh(GoogleAuthRequest())
+    if not creds.token:
+        raise ValueError("Unable to obtain OAuth2 access token from Google Cloud.")
+    return creds.token
+
+
+def configure_gcp_credentials(config: Dict[str, Any], org_id: Optional[str] = None) -> Dict[str, Any]:
+    """Validate and persist GCP Service Account credentials for an organization."""
+    import requests
+    start_time = time.time()
+    raw_sa = config.get("service_account_json")
+    region = str(config.get("region", "global")).strip() or "global"
+
+    if not raw_sa:
+        return {
+            "status": "ERROR",
+            "provider": "gcp",
+            "auth_mode": "failed",
+            "message": "Service Account JSON is required to connect Google Cloud Platform.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    try:
+        sa_info = json.loads(raw_sa) if isinstance(raw_sa, str) else dict(raw_sa)
+    except Exception as parse_err:
+        return {
+            "status": "ERROR",
+            "provider": "gcp",
+            "auth_mode": "failed",
+            "message": f"Invalid Service Account JSON: {parse_err}",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    project_id = str(config.get("project_id") or sa_info.get("project_id") or "").strip()
+    client_email = str(sa_info.get("client_email") or "").strip()
+    private_key = str(sa_info.get("private_key") or "").strip()
+
+    if not project_id or not client_email or not private_key:
+        return {
+            "status": "ERROR",
+            "provider": "gcp",
+            "auth_mode": "failed",
+            "message": "Service Account JSON must include project_id, client_email, and private_key.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    try:
+        token = _get_gcp_access_token(sa_info)
+        resp = requests.get(
+            f"https://cloudresourcemanager.googleapis.com/v1/projects/{project_id}",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=10,
+        )
+        if resp.status_code == 403:
+            # Token is valid even if Resource Manager API is not enabled on the project
+            pass
+        elif resp.status_code >= 400:
+            raise ValueError(f"GCP project check returned HTTP {resp.status_code}: {resp.text[:200]}")
+
+        latency = round((time.time() - start_time) * 1000, 2)
+        if org_id:
+            save_tenant_cloud_connection(
+                org_id=org_id,
+                provider="gcp",
+                account_id=project_id,
+                auth_mode="service_account_json",
+                region=region,
+                access_key_id=client_email,
+                secret_access_key=json.dumps(sa_info),
+                status="CONNECTED",
+                latency_ms=latency,
+            )
+
+        return {
+            "status": "CONNECTED",
+            "provider": "gcp",
+            "auth_mode": "service_account_json",
+            "account_id": project_id,
+            "project_id": project_id,
+            "client_email": client_email,
+            "region": region,
+            "latency_ms": latency,
+            "message": f"Connected to GCP Project {project_id} ({latency}ms)",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "provider": "gcp",
+            "auth_mode": "failed",
+            "error": str(e),
+            "message": f"GCP authentication failed: {str(e)}",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+
+def probe_gcp_connectivity(org_id: Optional[str] = None) -> Dict[str, Any]:
+    """Check stored GCP Service Account connectivity for an organization."""
+    tenant_conn = get_tenant_cloud_connection(org_id, provider="gcp") if org_id else None
+    if not tenant_conn:
+        return {
+            "status": "NOT_CONNECTED",
+            "provider": "gcp",
+            "auth_mode": "unauthenticated",
+            "account_id": None,
+            "region": "global",
+            "latency_ms": None,
+            "message": "Google Cloud Platform is not connected.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    start_time = time.time()
+    try:
+        sa_info = json.loads(tenant_conn.get("secret_access_key") or "{}")
+        _get_gcp_access_token(sa_info)
+        latency = round((time.time() - start_time) * 1000, 2)
+        return {
+            "status": "CONNECTED",
+            "provider": "gcp",
+            "auth_mode": "service_account_json",
+            "account_id": tenant_conn.get("account_id"),
+            "project_id": tenant_conn.get("account_id"),
+            "client_email": tenant_conn.get("access_key_id"),
+            "region": tenant_conn.get("region") or "global",
+            "latency_ms": latency,
+            "message": f"Connected: GCP Project {tenant_conn.get('account_id')} ({latency}ms)",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "provider": "gcp",
+            "auth_mode": "failed",
+            "account_id": tenant_conn.get("account_id"),
+            "error": str(e),
+            "message": f"GCP connection error: {str(e)}",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+
+def run_gcp_cspm_scan(org_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Run live posture checks against GCP Cloud Storage, IAM, and Cloud Logging."""
+    import requests
+    tenant_conn = get_tenant_cloud_connection(org_id, provider="gcp") if org_id else None
+    if not tenant_conn:
+        raise ValueError("Google Cloud Platform is not connected for this workspace.")
+
+    sa_info = json.loads(tenant_conn.get("secret_access_key") or "{}")
+    project_id = tenant_conn.get("account_id") or sa_info.get("project_id")
+    token = _get_gcp_access_token(sa_info)
+    headers = {"Authorization": f"Bearer {token}"}
+    results: List[Dict[str, Any]] = []
+
+    # 1. Cloud Storage buckets
+    try:
+        r = requests.get(
+            f"https://storage.googleapis.com/storage/v1/b?project={project_id}",
+            headers=headers,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            for b in r.json().get("items", []):
+                b_name = b.get("name", "unknown")
+                iam_cfg = b.get("iamConfiguration", {})
+                uba = iam_cfg.get("uniformBucketLevelAccess", {}).get("enabled", False)
+                pap = iam_cfg.get("publicAccessPrevention", "inherited")
+                if not uba or pap != "enforced":
+                    h = hashlib.md5(b_name.encode()).hexdigest()[:8].upper()
+                    results.append({
+                        "scan_id": f"FIND-GCP-GCS-{h}",
+                        "vulnerability_id": "GCP-GCS-001",
+                        "title": "Cloud Storage Bucket Missing Uniform Access or Public Prevention",
+                        "description": f"Bucket '{b_name}' has uniformBucketLevelAccess={uba}, publicAccessPrevention={pap}.",
+                        "severity": "high",
+                        "resource": f"gs://{b_name}",
+                        "remediation": "Enable Uniform Bucket-Level Access and set Public Access Prevention to Enforced."
+                    })
+    except Exception as e:
+        logger.debug(f"GCP Storage scan skipped: {e}")
+
+    # 2. Project IAM Policy
+    try:
+        r = requests.post(
+            f"https://cloudresourcemanager.googleapis.com/v1/projects/{project_id}:getIamPolicy",
+            headers=headers,
+            json={},
+            timeout=10,
+        )
+        if r.status_code == 200:
+            for binding in r.json().get("bindings", []):
+                role = binding.get("role", "")
+                members = binding.get("members", [])
+                if "allUsers" in members or "allAuthenticatedUsers" in members:
+                    h = hashlib.md5(role.encode()).hexdigest()[:8].upper()
+                    results.append({
+                        "scan_id": f"FIND-GCP-IAM-{h}",
+                        "vulnerability_id": "GCP-IAM-001",
+                        "title": "Public IAM Role Binding Detected",
+                        "description": f"Role '{role}' is granted to allUsers or allAuthenticatedUsers.",
+                        "severity": "critical",
+                        "resource": f"projects/{project_id}",
+                        "remediation": "Remove public principals (allUsers/allAuthenticatedUsers) from project IAM."
+                    })
+    except Exception as e:
+        logger.debug(f"GCP IAM scan skipped: {e}")
+
+    # 3. Cloud Logging Sinks
+    try:
+        r = requests.get(
+            f"https://logging.googleapis.com/v2/projects/{project_id}/sinks",
+            headers=headers,
+            timeout=10,
+        )
+        if r.status_code == 200 and not r.json().get("sinks"):
+            results.append({
+                "scan_id": f"FIND-GCP-LOG-{hashlib.md5(project_id.encode()).hexdigest()[:8].upper()}",
+                "vulnerability_id": "GCP-LOG-001",
+                "title": "No Cloud Logging Export Sinks Configured",
+                "description": f"Project '{project_id}' has no log export sinks configured for long-term retention.",
+                "severity": "medium",
+                "resource": f"projects/{project_id}",
+                "remediation": "Configure a Cloud Logging sink to Cloud Storage or BigQuery."
+            })
+    except Exception as e:
+        logger.debug(f"GCP Logging scan skipped: {e}")
+
+    return results
+
+
+# ── Microsoft Azure Connector & Posture Audit ────────────────────────────────
+
+def _get_azure_access_token(tenant_id: str, client_id: str, client_secret: str) -> str:
+    """Obtain an Azure Resource Manager OAuth2 token using Service Principal credentials."""
+    import requests
+    resp = requests.post(
+        f"https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "scope": "https://management.azure.com/.default",
+        },
+        timeout=10,
+    )
+    if resp.status_code >= 400:
+        err_desc = resp.json().get("error_description", resp.text[:200]) if resp.headers.get("content-type", "").startswith("application/json") else resp.text[:200]
+        raise ValueError(f"Azure AD token error: {err_desc}")
+    token = resp.json().get("access_token")
+    if not token:
+        raise ValueError("Azure AD did not return an access token.")
+    return token
+
+
+def configure_azure_credentials(config: Dict[str, Any], org_id: Optional[str] = None) -> Dict[str, Any]:
+    """Validate and persist Microsoft Azure Service Principal credentials."""
+    import requests
+    start_time = time.time()
+    tenant_id = str(config.get("tenant_id", "")).strip()
+    client_id = str(config.get("client_id", "")).strip()
+    client_secret = str(config.get("client_secret", "")).strip()
+    subscription_id = str(config.get("subscription_id", "")).strip()
+    region = str(config.get("region", "global")).strip() or "global"
+
+    if not (tenant_id and client_id and client_secret and subscription_id):
+        return {
+            "status": "ERROR",
+            "provider": "azure",
+            "auth_mode": "failed",
+            "message": "Tenant ID, Client ID, Client Secret, and Subscription ID are all required.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    try:
+        token = _get_azure_access_token(tenant_id, client_id, client_secret)
+        sub_resp = requests.get(
+            f"https://management.azure.com/subscriptions/{subscription_id}?api-version=2022-12-01",
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=10,
+        )
+        if sub_resp.status_code >= 400:
+            raise ValueError(f"Subscription check failed (HTTP {sub_resp.status_code}): {sub_resp.text[:200]}")
+
+        sub_name = sub_resp.json().get("displayName") or subscription_id
+        latency = round((time.time() - start_time) * 1000, 2)
+
+        if org_id:
+            save_tenant_cloud_connection(
+                org_id=org_id,
+                provider="azure",
+                account_id=subscription_id,
+                auth_mode="service_principal",
+                region=region,
+                access_key_id=client_id,
+                secret_access_key=client_secret,
+                role_arn=tenant_id,
+                external_id=subscription_id,
+                status="CONNECTED",
+                latency_ms=latency,
+            )
+
+        return {
+            "status": "CONNECTED",
+            "provider": "azure",
+            "auth_mode": "service_principal",
+            "account_id": subscription_id,
+            "subscription_name": sub_name,
+            "tenant_id": tenant_id,
+            "client_id": client_id,
+            "region": region,
+            "latency_ms": latency,
+            "message": f"Connected to Azure Subscription {sub_name} ({latency}ms)",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "provider": "azure",
+            "auth_mode": "failed",
+            "error": str(e),
+            "message": f"Azure authentication failed: {str(e)}",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+
+def probe_azure_connectivity(org_id: Optional[str] = None) -> Dict[str, Any]:
+    """Check stored Azure Service Principal connectivity for an organization."""
+    tenant_conn = get_tenant_cloud_connection(org_id, provider="azure") if org_id else None
+    if not tenant_conn:
+        return {
+            "status": "NOT_CONNECTED",
+            "provider": "azure",
+            "auth_mode": "unauthenticated",
+            "account_id": None,
+            "region": "global",
+            "latency_ms": None,
+            "message": "Microsoft Azure is not connected.",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+    start_time = time.time()
+    try:
+        _get_azure_access_token(
+            tenant_id=tenant_conn.get("role_arn") or "",
+            client_id=tenant_conn.get("access_key_id") or "",
+            client_secret=tenant_conn.get("secret_access_key") or "",
+        )
+        latency = round((time.time() - start_time) * 1000, 2)
+        return {
+            "status": "CONNECTED",
+            "provider": "azure",
+            "auth_mode": "service_principal",
+            "account_id": tenant_conn.get("account_id"),
+            "tenant_id": tenant_conn.get("role_arn"),
+            "client_id": tenant_conn.get("access_key_id"),
+            "region": tenant_conn.get("region") or "global",
+            "latency_ms": latency,
+            "message": f"Connected: Azure Subscription {tenant_conn.get('account_id')} ({latency}ms)",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "provider": "azure",
+            "auth_mode": "failed",
+            "account_id": tenant_conn.get("account_id"),
+            "error": str(e),
+            "message": f"Azure connection error: {str(e)}",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+
+
+def run_azure_cspm_scan(org_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Run live posture checks against Azure Storage Accounts and Network Security Groups."""
+    import requests
+    tenant_conn = get_tenant_cloud_connection(org_id, provider="azure") if org_id else None
+    if not tenant_conn:
+        raise ValueError("Microsoft Azure is not connected for this workspace.")
+
+    sub_id = tenant_conn.get("account_id")
+    token = _get_azure_access_token(
+        tenant_id=tenant_conn.get("role_arn") or "",
+        client_id=tenant_conn.get("access_key_id") or "",
+        client_secret=tenant_conn.get("secret_access_key") or "",
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    results: List[Dict[str, Any]] = []
+
+    # 1. Storage Accounts
+    try:
+        r = requests.get(
+            f"https://management.azure.com/subscriptions/{sub_id}/providers/Microsoft.Storage/storageAccounts?api-version=2023-01-01",
+            headers=headers,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            for acct in r.json().get("value", []):
+                name = acct.get("name", "unknown")
+                props = acct.get("properties", {})
+                if props.get("allowBlobPublicAccess", True) or not props.get("supportsHttpsTrafficOnly", True):
+                    h = hashlib.md5(name.encode()).hexdigest()[:8].upper()
+                    results.append({
+                        "scan_id": f"FIND-AZ-STOR-{h}",
+                        "vulnerability_id": "AZ-STOR-001",
+                        "title": "Azure Storage Account Allows Public Blob Access or HTTP",
+                        "description": f"Storage account '{name}' allows public blob access or non-HTTPS traffic.",
+                        "severity": "high",
+                        "resource": acct.get("id") or name,
+                        "remediation": "Disable allowBlobPublicAccess and enforce supportsHttpsTrafficOnly."
+                    })
+    except Exception as e:
+        logger.debug(f"Azure Storage scan skipped: {e}")
+
+    # 2. Network Security Groups
+    try:
+        r = requests.get(
+            f"https://management.azure.com/subscriptions/{sub_id}/providers/Microsoft.Network/networkSecurityGroups?api-version=2023-05-01",
+            headers=headers,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            for nsg in r.json().get("value", []):
+                nsg_name = nsg.get("name", "unknown")
+                for rule in nsg.get("properties", {}).get("securityRules", []):
+                    rp = rule.get("properties", {})
+                    if (
+                        rp.get("direction") == "Inbound"
+                        and rp.get("access") == "Allow"
+                        and rp.get("sourceAddressPrefix") in ("*", "0.0.0.0/0", "Internet")
+                        and rp.get("destinationPortRange") in ("*", "22", "3389")
+                    ):
+                        h = hashlib.md5(f"{nsg_name}:{rule.get('name')}".encode()).hexdigest()[:8].upper()
+                        results.append({
+                            "scan_id": f"FIND-AZ-NSG-{h}",
+                            "vulnerability_id": "AZ-NSG-001",
+                            "title": "Azure NSG Exposes Management Port to Internet",
+                            "description": f"NSG '{nsg_name}' rule '{rule.get('name')}' allows inbound traffic from {rp.get('sourceAddressPrefix')} on port {rp.get('destinationPortRange')}.",
+                            "severity": "critical",
+                            "resource": nsg.get("id") or nsg_name,
+                            "remediation": "Restrict inbound NSG rules to trusted IP ranges or Azure Bastion."
+                        })
+    except Exception as e:
+        logger.debug(f"Azure NSG scan skipped: {e}")
+
+    return results
+
+
+def probe_all_cloud_providers(org_id: Optional[str] = None) -> Dict[str, Any]:
+    """Return connection status for AWS, GCP, and Azure for the current organization."""
+    return {
+        "aws": probe_cloud_connectivity(force_refresh=True, org_id=org_id),
+        "gcp": probe_gcp_connectivity(org_id=org_id),
+        "azure": probe_azure_connectivity(org_id=org_id),
+    }
+
 

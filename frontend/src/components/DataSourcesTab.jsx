@@ -3,9 +3,13 @@ import axios from 'axios';
 import {
   AlertCircle, CheckCircle, Database, Server, RefreshCw, X, Sliders,
   ShieldCheck, Cloud, Download, Key, ExternalLink, Activity, Play, Zap, Check, AlertTriangle,
-  ChevronDown, ChevronUp, Upload, FileText, HelpCircle, Loader2
+  ChevronDown, ChevronUp, Upload, FileText, HelpCircle, Loader2, Eye, EyeOff
 } from 'lucide-react';
 import { API_URL } from '../config';
+import WaveLoader from './ui/WaveLoader';
+import awsIconUrl from '../assets/connectors/aws-icon.svg';
+import gcpIconUrl from '../assets/connectors/gcp-icon.svg';
+import azureIconUrl from '../assets/connectors/azure-icon.svg';
 
 // No internal connector configs needed for company-facing UI
 
@@ -29,10 +33,15 @@ const DataSourcesTab = ({ showToast }) => {
 
   // Real Cloud State
   const [cloudProbe, setCloudProbe] = useState(null);
+  const [providerProbes, setProviderProbes] = useState({ aws: null, gcp: null, azure: null });
+  const [activeProvider, setActiveProvider] = useState('aws');
   const [cloudLoading, setCloudLoading] = useState(false);
   // Default to direct AWS credentials
   const [authMode, setAuthMode] = useState('direct_keys');
   const [showGuide, setShowGuide] = useState(false);
+  const [showSecret, setShowSecret] = useState(false);
+  const [showToken, setShowToken] = useState(false);
+  const [auditProgressText, setAuditProgressText] = useState('');
   const [awsForm, setAwsForm] = useState({
     target_account_id: '',
     role_name: 'RAMAntivirusAuditRole',
@@ -43,6 +52,39 @@ const DataSourcesTab = ({ showToast }) => {
     session_token: '',
     localstack_endpoint: 'http://localhost:4566'
   });
+  const [gcpForm, setGcpForm] = useState({
+    project_id: '',
+    region: 'global',
+    service_account_json: ''
+  });
+  const [azureForm, setAzureForm] = useState({
+    tenant_id: '',
+    client_id: '',
+    client_secret: '',
+    subscription_id: '',
+    region: 'global'
+  });
+
+  const handleGcpJsonUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = String(event.target?.result || '');
+      try {
+        const parsed = JSON.parse(content);
+        setGcpForm((prev) => ({
+          ...prev,
+          project_id: parsed.project_id || prev.project_id,
+          service_account_json: content
+        }));
+        if (showToast) showToast('GCP Service Account JSON loaded.', 'success');
+      } catch {
+        if (showToast) showToast('Invalid JSON file. Please upload a GCP Service Account key file.', 'error');
+      }
+    };
+    reader.readAsText(file);
+  };
 
   // Automatically parse AWS credentials CSV file
   const handleCsvUpload = (e) => {
@@ -107,6 +149,9 @@ const DataSourcesTab = ({ showToast }) => {
       if (res.data?.probe) {
         setCloudProbe(res.data.probe);
       }
+      if (res.data?.providers) {
+        setProviderProbes(res.data.providers);
+      }
     } catch (err) {
       console.error('Failed to probe cloud status:', err);
     }
@@ -118,9 +163,20 @@ const DataSourcesTab = ({ showToast }) => {
   }, []);
 
   const handleOpenSettings = (sourceName) => {
+    const lower = String(sourceName || '').toLowerCase();
+    if (lower.includes('google') || lower.includes('gcp')) {
+      setActiveProvider('gcp');
+    } else if (lower.includes('azure')) {
+      setActiveProvider('azure');
+    } else {
+      setActiveProvider('aws');
+    }
     setIsAwsModalOpen(true);
     setTestResult(null);
     setScanResult(null);
+    setShowGuide(false);
+    setShowSecret(false);
+    setShowToken(false);
   };
 
   const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -129,6 +185,48 @@ const DataSourcesTab = ({ showToast }) => {
   const handleConnectCloud = async () => {
     setTestingConnection(true);
     setTestResult(null);
+
+    if (activeProvider === 'gcp' || activeProvider === 'azure') {
+      try {
+        const payload = activeProvider === 'gcp'
+          ? {
+              provider: 'gcp',
+              project_id: gcpForm.project_id,
+              region: gcpForm.region,
+              service_account_json: gcpForm.service_account_json
+            }
+          : {
+              provider: 'azure',
+              tenant_id: azureForm.tenant_id,
+              client_id: azureForm.client_id,
+              client_secret: azureForm.client_secret,
+              subscription_id: azureForm.subscription_id,
+              region: azureForm.region
+            };
+
+        const res = await axios.post(`${API_URL}/cloud/connect`, payload);
+        const probe = res.data?.probe || {};
+        if (probe.status !== 'CONNECTED') {
+          throw new Error(probe.message || 'Authentication failed. Check your credentials.');
+        }
+        await fetchCloudStatus();
+        setTestResult({
+          type: 'success',
+          text: probe.message || `Connected to ${activeProvider.toUpperCase()} (${probe.latency_ms || 0}ms).`
+        });
+        if (showToast) showToast(`${activeProvider.toUpperCase()} cloud connected!`, 'success');
+      } catch (err) {
+        setTestResult({
+          type: 'error',
+          text: `Connection failed: ${err.response?.data?.detail || err.message}`
+        });
+        if (showToast) showToast('Cloud connection failed. Verify credentials.', 'error');
+      } finally {
+        setTestingConnection(false);
+      }
+      return;
+    }
+
     setIsScanningProgress(true);
     setActiveScanStep(1);
 
@@ -201,12 +299,26 @@ const DataSourcesTab = ({ showToast }) => {
     }
   };
 
-  // Run Live Cloud Posture (CSPM) Scan
+  // Run Live Cloud Posture (CSPM) Scan with Live Progress Steps
   const handleRunLiveCspmScan = async () => {
     setScanningCloud(true);
     setScanResult(null);
+    const steps = [
+      'Checking cloud credentials...',
+      'Scanning storage buckets & public access...',
+      'Reviewing network rules & open ports...',
+      'Checking user permissions & audit logs...',
+      'Summarizing findings...'
+    ];
+    let idx = 0;
+    setAuditProgressText(steps[0]);
+    const timer = setInterval(() => {
+      idx = Math.min(idx + 1, steps.length - 1);
+      setAuditProgressText(steps[idx]);
+    }, 1400);
+
     try {
-      const res = await axios.post(`${API_URL}/cloud/scan/cspm`);
+      const res = await axios.post(`${API_URL}/cloud/scan/cspm?provider=${activeProvider}`);
       const findings = res.data?.data || [];
       setScanResult({
         count: findings.length,
@@ -214,9 +326,14 @@ const DataSourcesTab = ({ showToast }) => {
       });
       if (showToast) showToast(`Live Posture Audit Complete: ${findings.length} findings checked!`, 'success');
     } catch (err) {
+      const msg = err.response?.data?.detail || err.message || 'Scan execution failed';
+      setTestResult({ type: 'error', text: `Posture audit failed: ${msg}` });
       if (showToast) showToast('Scan execution failed', 'error');
+    } finally {
+      clearInterval(timer);
+      setAuditProgressText('');
+      setScanningCloud(false);
     }
-    setScanningCloud(false);
   };
 
   // Simulate CloudTrail Stream Ingestion
@@ -271,131 +388,223 @@ const DataSourcesTab = ({ showToast }) => {
 
   // General connection test for other sources
 
+  const isAwsConnected = cloudProbe?.status === 'CONNECTED';
+
+  const gcpProbe = providerProbes.gcp;
+  const azureProbe = providerProbes.azure;
+  const isGcpConnected = gcpProbe?.status === 'CONNECTED';
+  const isAzureConnected = azureProbe?.status === 'CONNECTED';
+
   const sources = [
     {
-      name: 'AWS Cloud & Workload Telemetry',
-      name: 'AWS Cloud Infrastructure',
-      type: 'Cloud Posture & Real-Time Audit (CSPM / CIEM)',
+      id: 'aws',
+      name: 'Amazon Web Services (AWS)',
+      iconUrl: awsIconUrl,
+      type: 'Cloud Posture, IAM & Activity Stream',
       status: cloudProbe?.status || 'NOT_CONNECTED',
-      lastIngest: cloudProbe?.latency_ms ? `${cloudProbe.latency_ms}ms latency` : cloudProbe?.status === 'CONNECTED' ? 'Real-time' : '—',
-      detail: cloudProbe?.status === 'CONNECTED' && cloudProbe?.account_id
-        ? `Connected: AWS Account ${cloudProbe.account_id} · Region: ${cloudProbe.region || 'ap-southeast-2'}`
-        : 'Not connected. Click "Connect Cloud" to link your AWS account.',
-      badge: cloudProbe?.status === 'CONNECTED'
-        ? 'Live AWS'
-        : 'Not Connected',
-      isAws: true
+      latency: cloudProbe?.latency_ms ? `${cloudProbe.latency_ms} ms` : isAwsConnected ? 'Live' : null,
+      detail: isAwsConnected && cloudProbe?.account_id
+        ? `Account ${cloudProbe.account_id} · Region ${cloudProbe.region || 'ap-southeast-2'}`
+        : 'Connect with read-only IAM keys, CSV upload, or an IAM Role.',
+      badge: isAwsConnected ? 'Connected' : 'Not Connected',
+      isAws: true,
+      available: true
     },
     {
+      id: 'gcp',
       name: 'Google Cloud Platform (GCP)',
-      type: 'GCP Security Command Center & IAM Audit',
-      status: 'AVAILABLE',
-      lastIngest: '—',
-      detail: 'Enterprise IAM Service Account & Cloud Logging connector.',
-      badge: 'Available',
-      isAws: false
+      iconUrl: gcpIconUrl,
+      type: 'Project IAM, Storage & Cloud Logging',
+      status: gcpProbe?.status || 'NOT_CONNECTED',
+      latency: gcpProbe?.latency_ms ? `${gcpProbe.latency_ms} ms` : isGcpConnected ? 'Live' : null,
+      detail: isGcpConnected && gcpProbe?.account_id
+        ? `Project ${gcpProbe.account_id} · ${gcpProbe.client_email || 'Service Account'}`
+        : 'Connect using a read-only Service Account JSON key file.',
+      badge: isGcpConnected ? 'Connected' : 'Not Connected',
+      isAws: false,
+      available: true
     },
     {
-      name: 'Microsoft Azure Cloud',
-      type: 'Azure Defender & Activity Log Stream',
-      status: 'AVAILABLE',
-      lastIngest: '—',
-      detail: 'Azure App Registration & Service Principal connector.',
-      badge: 'Available',
-      isAws: false
+      id: 'azure',
+      name: 'Microsoft Azure',
+      iconUrl: azureIconUrl,
+      type: 'Entra ID, Storage & NSG Posture',
+      status: azureProbe?.status || 'NOT_CONNECTED',
+      latency: azureProbe?.latency_ms ? `${azureProbe.latency_ms} ms` : isAzureConnected ? 'Live' : null,
+      detail: isAzureConnected && azureProbe?.account_id
+        ? `Subscription ${azureProbe.account_id}`
+        : 'Connect via Microsoft Entra ID App Registration (Service Principal).',
+      badge: isAzureConnected ? 'Connected' : 'Not Connected',
+      isAws: false,
+      available: true
     }
   ];
 
   return (
-    <div>
+    <div className="animate-fade-in">
       {/* 1. TOP STATUS BANNER */}
-      <div className="figma-callout" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div
+        className="figma-card"
+        style={{
+          padding: '18px 22px',
+          marginBottom: '20px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '14px'
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <AlertCircle size={18} className="figma-callout-icon" />
-          <div className="figma-callout-content">
-            <h4>Cloud Platform Connection</h4>
-            <p>
-              Connect your AWS account using <strong>Access Keys (CSV upload)</strong> or an <strong>Enterprise IAM Role</strong>. All data shown is fetched live from your connected cloud environment.
+          <div style={{
+            width: '40px',
+            height: '40px',
+            borderRadius: '10px',
+            backgroundColor: isAwsConnected ? 'var(--success-bg)' : 'var(--accent-orange-subtle)',
+            color: isAwsConnected ? 'var(--success-color)' : 'var(--accent-orange)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}>
+            <Cloud size={20} />
+          </div>
+          <div>
+            <h4 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {isAwsConnected ? 'AWS Cloud Connected' : 'Connect Your Cloud Environment'}
+            </h4>
+            <p style={{ margin: '3px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
+              {isAwsConnected
+                ? `Monitoring AWS Account ${cloudProbe?.account_id || ''} in ${cloudProbe?.region || 'ap-southeast-2'}.`
+                : 'Link your AWS account using Access Keys (CSV upload) or a read-only IAM Role.'}
             </p>
           </div>
         </div>
+
         <button
+          type="button"
           className="figma-btn-secondary"
           onClick={fetchCloudStatus}
           disabled={cloudLoading}
-          style={{ padding: '6px 12px', fontSize: '12px' }}
+          style={{ padding: '7px 14px', fontSize: '12.5px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          <RefreshCw size={12} className={cloudLoading ? 'animate-spin' : ''} />
-          {cloudLoading ? 'Checking...' : 'Refresh Status'}
+          <RefreshCw size={13} className={cloudLoading ? 'animate-spin' : ''} />
+          <span>{cloudLoading ? 'Checking...' : 'Refresh Status'}</span>
         </button>
       </div>
 
-      {/* 2. SOURCES DIRECTORY TABLE */}
-      <div className="figma-card" style={{ padding: '0', overflow: 'hidden', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
-            Your Cloud Accounts
-          </h3>
-          <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-            {cloudProbe?.status === 'CONNECTED' ? '1 account connected' : 'No accounts connected'}
-          </span>
-        </div>
+      {/* 2. CLOUD PROVIDER CARDS */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+        <h3 style={{ fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+          Cloud Providers
+        </h3>
+        <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+          {isAwsConnected ? '1 account connected' : 'No accounts connected yet'}
+        </span>
+      </div>
 
-        <table className="figma-table">
-          <thead>
-            <tr>
-              <th>Source</th>
-              <th>Category</th>
-              <th>Status</th>
-              <th>Health & Response</th>
-              <th style={{ textAlign: 'right' }}>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sources.map((s, idx) => (
-              <tr key={idx}>
-                <td>
-                  <div style={{ fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {s.isAws ? <Cloud size={15} style={{ color: '#38bdf8' }} /> : null}
-                    {s.name}
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{s.detail}</div>
-                </td>
-                <td style={{ color: 'var(--text-secondary)' }}>{s.type}</td>
-                <td>
-                  <span style={{
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    padding: '3px 8px',
-                    borderRadius: '4px',
-                    backgroundColor: s.badge === 'Live AWS'
-                      ? 'rgba(56, 189, 248, 0.15)'
-                      : s.badge === 'Not Connected'
-                        ? 'rgba(234, 179, 8, 0.1)'
-                        : 'var(--success-bg)',
-                    color: s.badge === 'Live AWS'
-                      ? '#38bdf8'
-                      : s.badge === 'Not Connected'
-                        ? '#eab308'
-                        : 'var(--success-color)'
-                  }}>
-                    {s.badge}
-                  </span>
-                </td>
-                <td style={{ color: 'var(--text-secondary)', fontSize: '12.5px' }}>{s.lastIngest}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <button
-                    className="figma-btn-secondary"
-                    onClick={() => handleOpenSettings(s.name)}
-                    style={{ cursor: 'pointer', fontWeight: 600, padding: '5px 12px', fontSize: '12px' }}
-                  >
-                    {s.isAws ? 'Connect Cloud →' : 'Configure →'}
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+        gap: '16px',
+        marginBottom: '24px'
+      }}>
+        {sources.map((s) => (
+          <div
+            key={s.id}
+            className="figma-card"
+            style={{
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              borderColor: s.isAws && isAwsConnected ? 'var(--success-color)' : undefined,
+              opacity: s.available ? 1 : 0.85
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '10px',
+                backgroundColor: '#ffffff',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '8px',
+                boxSizing: 'border-box',
+                flexShrink: 0
+              }}>
+                <img
+                  src={s.iconUrl}
+                  alt={s.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                />
+              </div>
+
+              <span style={{
+                fontSize: '11.5px',
+                fontWeight: 600,
+                padding: '3px 9px',
+                borderRadius: '999px',
+                backgroundColor: s.isAws && isAwsConnected
+                  ? 'var(--success-bg)'
+                  : s.isAws
+                  ? 'var(--sev-high-bg)'
+                  : 'var(--surface-muted)',
+                color: s.isAws && isAwsConnected
+                  ? 'var(--success-color)'
+                  : s.isAws
+                  ? 'var(--sev-high)'
+                  : 'var(--text-tertiary)'
+              }}>
+                {s.badge}
+              </span>
+            </div>
+
+            <div>
+              <h4 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                {s.name}
+              </h4>
+              <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                {s.type}
+              </div>
+              <p style={{ margin: '10px 0 0', fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                {s.detail}
+              </p>
+            </div>
+
+            <div style={{
+              marginTop: 'auto',
+              paddingTop: '12px',
+              borderTop: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px'
+            }}>
+              <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
+                {s.latency ? `Response: ${s.latency}` : s.available ? 'Ready to link' : 'In development'}
+              </span>
+
+              {s.available ? (
+                <button
+                  type="button"
+                  className={isAwsConnected ? 'figma-btn-secondary' : 'figma-btn-primary'}
+                  onClick={() => handleOpenSettings(s.name)}
+                  style={{ padding: '7px 14px', fontSize: '12.5px', fontWeight: 600 }}
+                >
+                  {isAwsConnected ? 'Manage AWS' : 'Connect AWS →'}
+                </button>
+              ) : (
+                <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)' }}>
+                  Planned
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* 3. SIMPLIFIED USER-FRIENDLY CLOUD CONNECTION MODAL */}
@@ -426,16 +635,24 @@ const DataSourcesTab = ({ showToast }) => {
             boxShadow: '0 16px 48px rgba(0,0,0,0.5)'
           }}>
             {/* MODAL HEADER */}
-            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '14px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Cloud size={22} style={{ color: '#38bdf8' }} />
                   <h3 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                    Connect Cloud Platform
+                    {activeProvider === 'gcp'
+                      ? 'Connect Google Cloud Platform'
+                      : activeProvider === 'azure'
+                        ? 'Connect Microsoft Azure'
+                        : 'Connect Amazon Web Services'}
                   </h3>
                 </div>
                 <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px', margin: 0 }}>
-                  Choose how you want to connect your cloud environment.
+                  {activeProvider === 'gcp'
+                    ? 'Upload a read-only Service Account JSON key to audit your GCP project.'
+                    : activeProvider === 'azure'
+                      ? 'Enter your Entra ID App Registration details to audit your Azure subscription.'
+                      : 'Choose how you want to connect your AWS environment.'}
                 </p>
               </div>
               <button
@@ -445,6 +662,42 @@ const DataSourcesTab = ({ showToast }) => {
                 <X size={20} />
               </button>
             </div>
+
+            {/* PROVIDER SWITCHER TABS */}
+            {!isScanningProgress && (
+              <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', padding: '4px', backgroundColor: 'var(--surface-muted)', borderRadius: '8px' }}>
+                {[
+                  { id: 'aws', label: 'AWS', icon: awsIconUrl },
+                  { id: 'gcp', label: 'Google Cloud', icon: gcpIconUrl },
+                  { id: 'azure', label: 'Microsoft Azure', icon: azureIconUrl },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => { setActiveProvider(p.id); setTestResult(null); setScanResult(null); setShowGuide(false); }}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      padding: '7px 10px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      backgroundColor: activeProvider === p.id ? 'var(--surface-card)' : 'transparent',
+                      color: activeProvider === p.id ? 'var(--text-primary)' : 'var(--text-secondary)',
+                      boxShadow: activeProvider === p.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                    }}
+                  >
+                    <img src={p.icon} alt="" style={{ width: '16px', height: '16px', objectFit: 'contain' }} />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {isScanningProgress ? (
               <div style={{ padding: '6px 0' }}>
@@ -570,6 +823,258 @@ const DataSourcesTab = ({ showToast }) => {
               </div>
             ) : (
               <>
+                {activeProvider === 'gcp' && (
+                  <div style={{ backgroundColor: 'var(--surface-muted)', padding: '16px', borderRadius: '8px', marginBottom: '18px' }}>
+                    <div style={{
+                      border: '1.5px dashed #38bdf8',
+                      borderRadius: '8px',
+                      padding: '14px 16px',
+                      textAlign: 'center',
+                      backgroundColor: 'rgba(56, 189, 248, 0.05)',
+                      marginBottom: '14px',
+                      cursor: 'pointer',
+                      position: 'relative'
+                    }}>
+                      <input
+                        type="file"
+                        accept=".json"
+                        onChange={handleGcpJsonUpload}
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}
+                      />
+                      <Upload size={20} style={{ color: '#38bdf8', marginBottom: '6px' }} />
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Click to upload GCP service-account.json
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                        Reads project_id, client_email, and private_key automatically
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          GCP Project ID
+                        </label>
+                        <input
+                          type="text"
+                          name="gcp-project-id"
+                          autoComplete="off"
+                          value={gcpForm.project_id}
+                          onChange={(e) => setGcpForm({ ...gcpForm, project_id: e.target.value })}
+                          placeholder="my-gcp-project-123"
+                          className="figma-filter-select"
+                          style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Default Region
+                        </label>
+                        <input
+                          type="text"
+                          name="gcp-region"
+                          autoComplete="off"
+                          value={gcpForm.region}
+                          onChange={(e) => setGcpForm({ ...gcpForm, region: e.target.value })}
+                          placeholder="global"
+                          className="figma-filter-select"
+                          style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        Service Account JSON Key
+                      </label>
+                      <textarea
+                        rows={4}
+                        name="gcp-sa-json"
+                        autoComplete="off"
+                        value={gcpForm.service_account_json}
+                        onChange={(e) => setGcpForm({ ...gcpForm, service_account_json: e.target.value })}
+                        placeholder='{"type": "service_account", "project_id": "...", "private_key": "..."}'
+                        className="figma-filter-select"
+                        style={{ width: '100%', fontFamily: 'monospace', fontSize: '11.5px', backgroundColor: 'var(--surface-card)', resize: 'vertical', minHeight: '84px' }}
+                      />
+                    </div>
+
+                    <div style={{ marginTop: '12px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowGuide(!showGuide)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--accent-orange)',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: 0
+                        }}
+                      >
+                        <HelpCircle size={14} />
+                        How to create a GCP Service Account key (3 steps)
+                        {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                      {showGuide && (
+                        <div style={{
+                          marginTop: '10px',
+                          padding: '12px 14px',
+                          backgroundColor: 'var(--surface-card)',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-subtle)',
+                          fontSize: '12px',
+                          color: 'var(--text-secondary)',
+                          lineHeight: 1.55
+                        }}>
+                          <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                            <li>In Google Cloud Console, go to <strong>IAM &amp; Admin</strong> &rarr; <strong>Service Accounts</strong> and create an account with the <code>Viewer</code> or <code>Security Reviewer</code> role.</li>
+                            <li>Open the service account &rarr; <strong>Keys</strong> tab &rarr; <strong>Add key</strong> &rarr; <strong>Create new key</strong> &rarr; select <strong>JSON</strong>.</li>
+                            <li>Upload the downloaded <code>.json</code> file above and click <strong>Connect Cloud</strong>.</li>
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeProvider === 'azure' && (
+                  <div style={{ backgroundColor: 'var(--surface-muted)', padding: '16px', borderRadius: '8px', marginBottom: '18px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Directory (Tenant) ID
+                        </label>
+                        <input
+                          type="text"
+                          name="azure-tenant-id"
+                          autoComplete="off"
+                          value={azureForm.tenant_id}
+                          onChange={(e) => setAzureForm({ ...azureForm, tenant_id: e.target.value })}
+                          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                          className="figma-filter-select"
+                          style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Subscription ID
+                        </label>
+                        <input
+                          type="text"
+                          name="azure-subscription-id"
+                          autoComplete="off"
+                          value={azureForm.subscription_id}
+                          onChange={(e) => setAzureForm({ ...azureForm, subscription_id: e.target.value })}
+                          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                          className="figma-filter-select"
+                          style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Application (Client) ID
+                        </label>
+                        <input
+                          type="text"
+                          name="azure-client-id"
+                          autoComplete="off"
+                          value={azureForm.client_id}
+                          onChange={(e) => setAzureForm({ ...azureForm, client_id: e.target.value })}
+                          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                          className="figma-filter-select"
+                          style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          Client Secret Value
+                        </label>
+                        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                          <input
+                            type={showSecret ? 'text' : 'password'}
+                            name="azure-client-secret"
+                            autoComplete="new-password"
+                            value={azureForm.client_secret}
+                            onChange={(e) => setAzureForm({ ...azureForm, client_secret: e.target.value })}
+                            placeholder="Paste client secret value"
+                            className="figma-filter-select"
+                            style={{ width: '100%', paddingRight: '34px', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSecret(!showSecret)}
+                            aria-label={showSecret ? 'Hide secret' : 'Show secret'}
+                            style={{
+                              position: 'absolute',
+                              right: '8px',
+                              background: 'transparent',
+                              border: 'none',
+                              color: 'var(--text-secondary)',
+                              cursor: 'pointer',
+                              padding: '4px',
+                              display: 'flex',
+                              alignItems: 'center'
+                            }}
+                          >
+                            {showSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ marginTop: '12px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setShowGuide(!showGuide)}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: 'var(--accent-orange)',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: 0
+                        }}
+                      >
+                        <HelpCircle size={14} />
+                        How to register an Azure App (3 steps)
+                        {showGuide ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                      {showGuide && (
+                        <div style={{
+                          marginTop: '10px',
+                          padding: '12px 14px',
+                          backgroundColor: 'var(--surface-card)',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-subtle)',
+                          fontSize: '12px',
+                          color: 'var(--text-secondary)',
+                          lineHeight: 1.55
+                        }}>
+                          <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                            <li>In Azure Portal, go to <strong>Microsoft Entra ID</strong> &rarr; <strong>App registrations</strong> &rarr; <strong>New registration</strong>, and copy the Tenant ID and Client ID.</li>
+                            <li>Under <strong>Certificates &amp; secrets</strong>, create a new client secret and copy its Value.</li>
+                            <li>In your <strong>Subscription</strong> &rarr; <strong>Access control (IAM)</strong>, assign the <code>Reader</code> role to the app.</li>
+                          </ol>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {activeProvider === 'aws' && (
+                  <>
                 {/* STEP 1: 2 CONNECTION MODES (removed LocalStack - not relevant for company users) */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px', marginBottom: '18px' }}>
 
@@ -682,6 +1187,9 @@ const DataSourcesTab = ({ showToast }) => {
                           </label>
                           <input
                             type="text"
+                            name="aws-access-key-id"
+                            autoComplete="off"
+                            spellCheck={false}
                             value={awsForm.access_key_id}
                             onChange={(e) => setAwsForm({ ...awsForm, access_key_id: e.target.value })}
                             placeholder="AKIA..."
@@ -693,14 +1201,37 @@ const DataSourcesTab = ({ showToast }) => {
                           <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
                             AWS Secret Access Key
                           </label>
-                          <input
-                            type="password"
-                            value={awsForm.secret_access_key}
-                            onChange={(e) => setAwsForm({ ...awsForm, secret_access_key: e.target.value })}
-                            placeholder="••••••••••••••••••••••••••••••••"
-                            className="figma-filter-select"
-                            style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
-                          />
+                          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                            <input
+                              type={showSecret ? 'text' : 'password'}
+                              name="aws-secret-access-key"
+                              autoComplete="new-password"
+                              spellCheck={false}
+                              value={awsForm.secret_access_key}
+                              onChange={(e) => setAwsForm({ ...awsForm, secret_access_key: e.target.value })}
+                              placeholder="Enter secret access key"
+                              className="figma-filter-select"
+                              style={{ width: '100%', paddingRight: '34px', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowSecret(!showSecret)}
+                              aria-label={showSecret ? 'Hide secret access key' : 'Show secret access key'}
+                              style={{
+                                position: 'absolute',
+                                right: '8px',
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                padding: '4px',
+                                display: 'flex',
+                                alignItems: 'center'
+                              }}
+                            >
+                              {showSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -711,6 +1242,8 @@ const DataSourcesTab = ({ showToast }) => {
                           </label>
                           <input
                             type="text"
+                            name="aws-region"
+                            autoComplete="off"
                             value={awsForm.region}
                             onChange={(e) => setAwsForm({ ...awsForm, region: e.target.value })}
                             placeholder="ap-southeast-2"
@@ -722,14 +1255,37 @@ const DataSourcesTab = ({ showToast }) => {
                           <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
                             Session Token (Optional / SSO)
                           </label>
-                          <input
-                            type="password"
-                            value={awsForm.session_token}
-                            onChange={(e) => setAwsForm({ ...awsForm, session_token: e.target.value })}
-                            placeholder="Paste if using temporary / SSO credentials"
-                            className="figma-filter-select"
-                            style={{ width: '100%', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
-                          />
+                          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                            <input
+                              type={showToken ? 'text' : 'password'}
+                              name="aws-session-token"
+                              autoComplete="new-password"
+                              spellCheck={false}
+                              value={awsForm.session_token}
+                              onChange={(e) => setAwsForm({ ...awsForm, session_token: e.target.value })}
+                              placeholder="Optional temporary token"
+                              className="figma-filter-select"
+                              style={{ width: '100%', paddingRight: '34px', fontFamily: 'monospace', fontSize: '12px', backgroundColor: 'var(--surface-card)' }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowToken(!showToken)}
+                              aria-label={showToken ? 'Hide session token' : 'Show session token'}
+                              style={{
+                                position: 'absolute',
+                                right: '8px',
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                padding: '4px',
+                                display: 'flex',
+                                alignItems: 'center'
+                              }}
+                            >
+                              {showToken ? <EyeOff size={15} /> : <Eye size={15} />}
+                            </button>
+                          </div>
                         </div>
                       </div>
 
@@ -758,25 +1314,24 @@ const DataSourcesTab = ({ showToast }) => {
                         {showGuide && (
                           <div style={{
                             marginTop: '10px',
-                            padding: '14px 16px',
-                            backgroundColor: 'var(--surface-muted)',
+                            padding: '12px 14px',
+                            backgroundColor: 'var(--surface-card)',
                             borderRadius: '8px',
                             border: '1px solid var(--border-subtle)',
                             fontSize: '12px',
-                            lineHeight: '1.65',
+                            lineHeight: '1.6',
                             color: 'var(--text-secondary)'
                           }}>
-                            <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
-                              Recommended: Read-Only Audit Access via AWS IAM
+                            <div style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                              Read-Only AWS IAM Access
                             </div>
-                            <ol style={{ margin: '0', paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                              <li>In your AWS Console, navigate to <strong>IAM</strong> &rarr; <strong>Users</strong> (e.g. your user or a dedicated audit user like <code>ram-audit-user</code> with <code>SecurityAudit</code> policy).</li>
-                              <li>Click the <strong>Security credentials</strong> tab &rarr; scroll down to <strong>Access keys</strong> &rarr; click <strong>Create access key</strong>.</li>
-                              <li>Select <strong>Third-party service</strong> &rarr; acknowledge &rarr; click <strong>Next</strong> &rarr; click <strong>Download .csv file</strong>.</li>
-                              <li>Upload that downloaded <code>.csv</code> file into the box above (or copy-paste the Access Key ID & Secret) and click <strong>Connect Cloud</strong>!</li>
+                            <ol style={{ margin: '0', paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                              <li>Open AWS Console &rarr; <strong>IAM</strong> &rarr; <strong>Users</strong> and pick your audit user (with the <code>SecurityAudit</code> policy attached).</li>
+                              <li>Open <strong>Security credentials</strong> &rarr; <strong>Create access key</strong> &rarr; choose <strong>Third-party service</strong>.</li>
+                              <li>Download the <code>.csv</code> file, drop it in the box above, and click <strong>Connect Cloud</strong>.</li>
                             </ol>
-                            <div style={{ marginTop: '10px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                              Security Note: For production compliance audits, assigning the AWS-managed <code>SecurityAudit</code> policy provides full read-only visibility without any write permissions.
+                            <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                              Tip: The AWS-managed <code>SecurityAudit</code> policy provides read-only visibility with no write permissions.
                             </div>
                           </div>
                         )}
@@ -878,6 +1433,46 @@ const DataSourcesTab = ({ showToast }) => {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
+
+                {/* LIVE AUDIT PROGRESS BAR (GPT-style step status) */}
+                {scanningCloud && (
+                  <div style={{
+                    padding: '12px 14px',
+                    backgroundColor: 'var(--surface-muted)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: '8px',
+                    marginBottom: '14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px'
+                  }}>
+                    <WaveLoader compact />
+                    <div>
+                      <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {auditProgressText || 'Running live posture audit...'}
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                        Inspecting live {activeProvider.toUpperCase()} resources
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {scanResult && !scanningCloud && (
+                  <div style={{
+                    padding: '10px 14px',
+                    backgroundColor: 'rgba(46, 160, 67, 0.08)',
+                    border: '1px solid rgba(46, 160, 67, 0.25)',
+                    borderRadius: '8px',
+                    marginBottom: '14px',
+                    fontSize: '12.5px',
+                    color: 'var(--text-primary)'
+                  }}>
+                    <strong>Posture audit complete:</strong> {scanResult.count} finding{scanResult.count === 1 ? '' : 's'} recorded for {activeProvider.toUpperCase()}.
+                  </div>
+                )}
 
                 {/* LIVE FEEDBACK BOX */}
                 {testResult && (

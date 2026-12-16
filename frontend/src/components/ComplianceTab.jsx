@@ -1,22 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { ShieldCheck, Download, RefreshCw, FileText, CheckCircle2, AlertTriangle, X, Info } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  Download,
+  FileText,
+  KeyRound,
+  Network,
+  ShieldCheck
+} from 'lucide-react';
+import iso27001Icon from '../assets/compliance/iso-27001.svg';
+import soc2Icon from '../assets/compliance/soc2-type2.svg';
+import gdprIcon from '../assets/compliance/gdpr-hipaa.svg';
 import { API_URL } from '../config';
+import WaveLoader from './ui/WaveLoader';
+
+const CHECK_CATEGORIES = [
+  {
+    key: 'storage',
+    title: 'Storage Privacy',
+    question: 'Are cloud storage buckets private and encrypted?',
+    icon: Database,
+    keywords: ['s3', 'bucket', 'storage', 'encryption', 'public access']
+  },
+  {
+    key: 'identity',
+    title: 'Account Login Safety',
+    question: 'Is multi-factor login enabled and admin access limited?',
+    icon: KeyRound,
+    keywords: ['mfa', 'iam', 'root', 'password', 'credential', 'privilege', 'admin']
+  },
+  {
+    key: 'network',
+    title: 'Network & Firewall',
+    question: 'Are database ports and server access rules locked down?',
+    icon: Network,
+    keywords: ['port', 'security group', 'firewall', '0.0.0.0', 'ingress', 'database', 'rds']
+  },
+  {
+    key: 'logging',
+    title: 'Activity Logging',
+    question: 'Is cloud activity recording turned on for all accounts?',
+    icon: FileText,
+    keywords: ['cloudtrail', 'logging', 'trail', 'audit', 'tamper']
+  }
+];
 
 const ComplianceTab = ({ showToast }) => {
-  const [activeFrameworkKey, setActiveFrameworkKey] = useState('ISO27001');
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [report, setReport] = useState(null);
-  const [generating, setGenerating] = useState(false);
-  const [showReportModal, setShowReportModal] = useState(false);
-
-  const frameworkDefinitions = [
-    { key: 'ISO27001', label: 'ISO/IEC 27001:2022', desc: 'Information Security Management Systems (ISMS)' },
-    { key: 'SOC2', label: 'SOC 2 Type II', desc: 'Trust Services Criteria (Security, Availability, Confidentiality)' },
-    { key: 'GDPR', label: 'GDPR', desc: 'General Data Protection Regulation (Article 32 Security of Processing)' }
-  ];
+  const [showStandards, setShowStandards] = useState(false);
 
   const fetchComplianceDashboard = async () => {
     setLoading(true);
@@ -25,9 +60,9 @@ const ComplianceTab = ({ showToast }) => {
       const res = await axios.get(`${API_URL}/compliance/dashboard`);
       setDashboardData(res.data?.data || null);
     } catch (err) {
-      const msg = err.response?.data?.detail || err.message || 'Failed to fetch compliance dashboard';
+      const msg = err.response?.data?.detail || err.message || 'Failed to load security checks';
       setError(msg);
-      if (showToast) showToast(`Compliance data fetch failed: ${msg}`, 'error');
+      if (showToast) showToast(`Could not load security checks: ${msg}`, 'error');
     } finally {
       setLoading(false);
     }
@@ -37,134 +72,135 @@ const ComplianceTab = ({ showToast }) => {
     fetchComplianceDashboard();
   }, []);
 
-  const generateReport = async () => {
-    setGenerating(true);
-    try {
-      const res = await axios.get(`${API_URL}/compliance/report?format=json`);
-      setReport(res.data?.data || null);
-      setShowReportModal(true);
-      if (showToast) showToast('Executive compliance audit report generated!');
-    } catch (err) {
-      if (showToast) showToast('Report generation failed', 'error');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
   const downloadCSVReport = async () => {
     try {
-      const res = await axios.get(`${API_URL}/compliance/report?format=csv`, { responseType: 'blob' });
+      const res = await axios.get(`${API_URL}/compliance/report?format=csv`, {
+        responseType: 'blob'
+      });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', 'compliance_report.csv');
+      link.setAttribute('download', 'security_checklist_report.csv');
       document.body.appendChild(link);
       link.click();
       link.remove();
-      if (showToast) showToast('CSV Report downloaded to your device!');
+      if (showToast) showToast('Security checklist CSV downloaded.');
     } catch (err) {
       if (showToast) showToast('Download failed', 'error');
     }
   };
 
-  const activeFwData = dashboardData?.frameworks?.[activeFrameworkKey] || null;
-  const criticalGaps = activeFwData?.critical_gaps || [];
+  // Collect any active gaps reported across frameworks
+  const allGaps = useMemo(() => {
+    const fws = dashboardData?.frameworks || {};
+    const seen = new Set();
+    const list = [];
+    Object.values(fws).forEach((fw) => {
+      (fw?.critical_gaps || []).forEach((g) => {
+        const key = g.finding_id || g.title || g.control_id;
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push(g);
+        }
+      });
+    });
+    return list;
+  }, [dashboardData]);
+
+  const checklist = useMemo(() => {
+    return CHECK_CATEGORIES.map((cat) => {
+      const matched = allGaps.filter((g) => {
+        const text = `${g.title || ''} ${g.description || ''} ${g.requirement || ''} ${g.control_name || ''}`.toLowerCase();
+        return cat.keywords.some((kw) => text.includes(kw));
+      });
+      return {
+        ...cat,
+        issues: matched,
+        passed: matched.length === 0
+      };
+    });
+  }, [allGaps]);
+
+  const passedCount = checklist.filter((c) => c.passed).length;
+  const scorePct = Math.round((passedCount / checklist.length) * 100);
+
+  if (loading && !dashboardData) {
+    return (
+      <div className="figma-card" style={{ padding: '24px' }}>
+        <WaveLoader size="sm" label="Checking cloud safety settings..." />
+      </div>
+    );
+  }
 
   return (
     <div className="animate-fade-in">
-      {/* 1. INFORMATIONAL HONESTY BADGE */}
+      {/* Top Summary Banner */}
       <div
+        className="figma-card"
         style={{
-          padding: '12px 18px',
-          borderRadius: '8px',
-          backgroundColor: 'var(--surface-table-head)',
-          border: '1px solid var(--border-subtle)',
+          padding: '18px 22px',
           marginBottom: '20px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '12px'
+          gap: '14px'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Info size={16} style={{ color: 'var(--accent-orange)' }} />
-          <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-            <strong>Continuous Benchmark Evaluation:</strong> Compliance scores and control mappings are evaluated dynamically from active cloud configuration and IAM identity audits.
-          </span>
-        </div>
-        <span
-          style={{
-            fontSize: '11px',
-            fontWeight: 600,
-            padding: '2px 8px',
-            borderRadius: '4px',
-            backgroundColor: 'var(--surface-muted)',
-            color: 'var(--text-tertiary)',
-            border: '1px solid var(--border-subtle)'
-          }}
-        >
-          CIS & NIST BENCHMARK AUDIT
-        </span>
-      </div>
-
-      {/* 2. FRAMEWORK TABS SELECTOR (FIGMA PILL TABS) */}
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          borderBottom: '1px solid var(--border-subtle)',
-          marginBottom: '24px',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}
-      >
-        <div style={{ display: 'flex', gap: '24px' }}>
-          {frameworkDefinitions.map((fw) => {
-            const isActive = fw.key === activeFrameworkKey;
-            return (
-              <button
-                key={fw.key}
-                onClick={() => setActiveFrameworkKey(fw.key)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  borderBottom: isActive ? '2px solid var(--accent-orange)' : '2px solid transparent',
-                  padding: '10px 4px',
-                  fontSize: '13.5px',
-                  fontWeight: isActive ? 600 : 500,
-                  color: isActive ? 'var(--accent-orange)' : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  transition: 'all 0.15s ease',
-                  marginBottom: '-1px'
-                }}
-              >
-                {fw.label}
-              </button>
-            );
-          })}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div
+            style={{
+              width: '42px',
+              height: '42px',
+              borderRadius: '10px',
+              backgroundColor: passedCount === checklist.length ? 'var(--success-bg)' : 'var(--sev-high-bg)',
+              color: passedCount === checklist.length ? 'var(--success-color)' : 'var(--sev-high)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0
+            }}
+          >
+            {passedCount === checklist.length ? <ShieldCheck size={22} /> : <AlertTriangle size={22} />}
+          </div>
+          <div>
+            <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              {passedCount === checklist.length
+                ? 'All 4 Cloud Safety Checks Passing'
+                : `${checklist.length - passedCount} Area${checklist.length - passedCount > 1 ? 's' : ''} Need Attention`}
+            </div>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+              {scorePct}% healthy &middot; {passedCount} of {checklist.length} core checks passing
+            </div>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <button className="figma-btn-secondary" onClick={downloadCSVReport}>
-            <Download size={13} /> Export CSV
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="figma-btn-secondary"
+            onClick={() => setShowStandards((v) => !v)}
+            style={{ fontSize: '12.5px', padding: '8px 14px' }}
+          >
+            {showStandards ? 'Hide Standards' : 'Audit Standards'}
           </button>
-          <button className="figma-btn-primary" onClick={generateReport} disabled={generating}>
-            <FileText size={13} className={generating ? 'animate-spin' : ''} />
-            {generating ? 'Generating Audit Report...' : 'Generate report'}
+          <button
+            type="button"
+            className="figma-btn-secondary"
+            onClick={downloadCSVReport}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', padding: '8px 14px' }}
+          >
+            <Download size={14} />
+            <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* ERROR BANNER */}
       {error && (
         <div
+          className="figma-card"
           style={{
-            padding: '12px 16px',
-            borderRadius: '8px',
-            backgroundColor: 'rgba(217, 45, 32, 0.1)',
-            border: '1px solid rgba(217, 45, 32, 0.3)',
+            padding: '14px 18px',
             marginBottom: '18px',
             color: 'var(--sev-critical)',
             fontSize: '13px'
@@ -174,185 +210,159 @@ const ComplianceTab = ({ showToast }) => {
         </div>
       )}
 
-      {/* 3. THREE DYNAMIC SUMMARY CARDS: ISO, SOC 2, GDPR */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '20px', marginBottom: '24px' }}>
-        {frameworkDefinitions.map((fw, idx) => {
-          const fwData = dashboardData?.frameworks?.[fw.key];
-          const score = fwData ? `${fwData.score}%` : '—';
-          const passFail = fwData ? `${fwData.passing} / ${fwData.failing}` : '— / —';
-          const totalControls = fwData ? `${fwData.total} evaluated` : 'Loading...';
-          const statusText = fwData?.status ? fwData.status.toUpperCase() : 'AUDITING';
-
+      {/* 4 Plain-English Safety Cards */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: '16px'
+        }}
+      >
+        {checklist.map((item) => {
+          const Icon = item.icon;
           return (
-            <div key={fw.key} className="figma-card">
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                  {fw.label}
-                </h3>
-                <span style={{ fontSize: '12px', color: 'var(--text-tertiary)', fontWeight: 600 }}>
-                  {score}
-                </span>
+            <div
+              key={item.key}
+              className="figma-card"
+              style={{
+                padding: '18px 20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div
+                    style={{
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--surface-muted)',
+                      color: 'var(--text-primary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Icon size={18} />
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {item.title}
+                  </h3>
+                </div>
+
+                {item.passed ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      backgroundColor: 'var(--success-bg)',
+                      color: 'var(--success-color)'
+                    }}
+                  >
+                    <CheckCircle2 size={13} />
+                    Passing
+                  </span>
+                ) : (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      backgroundColor: 'var(--sev-critical-bg)',
+                      color: 'var(--sev-critical)'
+                    }}
+                  >
+                    <AlertTriangle size={13} />
+                    {item.issues.length} Issue{item.issues.length > 1 ? 's' : ''}
+                  </span>
+                )}
               </div>
 
-              <div
-                style={{
-                  width: '40px',
-                  height: '4px',
-                  backgroundColor: fw.key === activeFrameworkKey ? 'var(--accent-orange)' : 'var(--text-muted)',
-                  borderRadius: '2px',
-                  marginBottom: '16px'
-                }}
-              />
+              <p style={{ margin: 0, fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                {item.question}
+              </p>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                <span>Pass / Fail controls</span>
-                <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                  {passFail}
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                <span>{totalControls}</span>
-                <span style={{ color: fwData?.status === 'compliant' ? 'var(--success-color)' : 'var(--sev-high)', fontWeight: 600 }}>
-                  {statusText}
-                </span>
-              </div>
+              {!item.passed && (
+                <div
+                  style={{
+                    marginTop: 'auto',
+                    paddingTop: '10px',
+                    borderTop: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px'
+                  }}
+                >
+                  {item.issues.slice(0, 2).map((iss, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        fontSize: '12px',
+                        color: 'var(--text-primary)',
+                        backgroundColor: 'var(--surface-muted)',
+                        padding: '6px 10px',
+                        borderRadius: '6px'
+                      }}
+                    >
+                      {iss.title || iss.requirement || iss.control_name}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
-      {/* 4. POTENTIAL CONTROL GAPS TABLE (LIVE BACKEND DATA) */}
-      <div className="figma-card" style={{ padding: '0', overflow: 'hidden', marginBottom: '24px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--border-subtle)' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-            Potential Control Gaps & Mappings
-          </h3>
-          <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-            {activeFwData?.name || activeFrameworkKey} · {criticalGaps.length} Active Gaps
-          </span>
-        </div>
-
-        <table className="figma-table">
-          <thead>
-            <tr>
-              <th>Control Reference</th>
-              <th>Requirement Name</th>
-              <th>Source</th>
-              <th>Mapped Security Finding</th>
-              <th style={{ textAlign: 'right' }}>Review</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
-                  Loading compliance mapping...
-                </td>
-              </tr>
-            ) : criticalGaps.length === 0 ? (
-              <tr>
-                <td colSpan={5} style={{ textAlign: 'center', padding: '24px', color: 'var(--success-color)' }}>
-                  No failing control gaps detected for {activeFwData?.name || activeFrameworkKey}.
-                </td>
-              </tr>
-            ) : (
-              criticalGaps.map((gap, idx) => (
-                <tr key={idx}>
-                  <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                    {gap.control}
-                  </td>
-                  <td style={{ color: 'var(--text-primary)' }}>
-                    {gap.name}
-                  </td>
-                  <td>
-                    <span
-                      style={{
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        backgroundColor: gap.source === 'CIEM' ? 'rgba(235, 107, 39, 0.12)' : 'rgba(59, 130, 246, 0.12)',
-                        color: gap.source === 'CIEM' ? 'var(--accent-orange)' : '#3b82f6'
-                      }}
-                    >
-                      {gap.source}
-                    </span>
-                  </td>
-                  <td style={{ color: 'var(--text-secondary)' }}>
-                    {gap.finding || 'Configuration non-compliance detected'}
-                  </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button className="figma-link-btn" onClick={() => generateReport()}>
-                      Evidence →
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-
-        <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border-subtle)', fontSize: '12px', color: 'var(--text-muted)' }}>
-          Non-compliant controls identified via automated CSPM posture assessment and CIEM identity risk evaluation.
-        </div>
-      </div>
-
-      {/* 5. ON-SCREEN GENERATED AUDIT REPORT MODAL */}
-      {showReportModal && report && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.75)',
-            backdropFilter: 'blur(3px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '24px'
-          }}
-        >
-          <div
-            className="figma-card"
-            style={{
-              width: '100%',
-              maxWidth: '720px',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              padding: '24px'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-                Compliance Audit Report ({report.framework || 'All Frameworks'})
-              </h3>
-              <button
-                onClick={() => setShowReportModal(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, marginBottom: '18px' }}>
-              <div><strong>Audit ID:</strong> {typeof report.report_id === 'string' ? report.report_id : 'AUD-REPORT-2026'}</div>
-              <div><strong>Overall Compliance Score:</strong> {typeof report.overall_score === 'number' ? report.overall_score : (typeof report.score === 'number' ? report.score : (dashboardData?.overall_score ?? 100))}%</div>
-              <div><strong>Generated At:</strong> {typeof report.timestamp === 'string' ? report.timestamp : new Date().toISOString()}</div>
-              <div><strong>Status:</strong> {typeof report.status === 'string' ? report.status : 'Compliant'}</div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-              <button className="figma-btn-secondary" onClick={() => setShowReportModal(false)}>
-                Close
-              </button>
-              <button className="figma-btn-primary" onClick={downloadCSVReport}>
-                <Download size={13} /> Download CSV
-              </button>
-            </div>
+      {/* Optional Audit Standards Mapping (hidden by default) */}
+      {showStandards && (
+        <div className="figma-card" style={{ marginTop: '18px', padding: '18px 20px' }}>
+          <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '12px' }}>
+            Mapped Audit Standards
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+            {[
+              { key: 'ISO27001', name: 'ISO 27001:2022', icon: iso27001Icon },
+              { key: 'SOC2', name: 'SOC 2 Type II', icon: soc2Icon },
+              { key: 'GDPR', name: 'GDPR Article 32', icon: gdprIcon }
+            ].map((fw) => {
+              const data = dashboardData?.frameworks?.[fw.key];
+              const pct = data?.compliance_percentage ?? 100;
+              const passed = data?.passed_controls ?? 0;
+              const failed = data?.failed_controls ?? 0;
+              return (
+                <div
+                  key={fw.key}
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--surface-muted)',
+                    border: '1px solid var(--border-subtle)'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <img src={fw.icon} alt="" style={{ width: '20px', height: '20px', objectFit: 'contain' }} />
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{fw.name}</div>
+                  </div>
+                  <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', margin: '4px 0' }}>{pct}%</div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-tertiary)' }}>
+                    {passed} passed &middot; {failed} gaps
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

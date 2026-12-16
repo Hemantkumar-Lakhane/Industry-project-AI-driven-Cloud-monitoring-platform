@@ -16,56 +16,114 @@ import {
   Users,
   X
 } from 'lucide-react';
-import logoUrl from '../assets/landing/logo.webp';
+import logoUrl from '../assets/brand/ram-logo-mark.svg';
 import heroDashboardUrl from '../assets/landing/hero-dashboard.webp';
+import heroDotGridUrl from '../assets/hero-accents/hero-dot-grid.svg';
+import multiCloudPillsUrl from '../assets/hero-accents/multi-cloud-pill-badges.svg';
 import bentoCspmUrl from '../assets/landing/bento-cspm.webp';
 import bentoThreatUrl from '../assets/landing/bento-threat.webp';
 import bentoMlUrl from '../assets/landing/bento-ml.webp';
 import workflowPipelineUrl from '../assets/landing/workflow-pipeline.webp';
+import iconRealtimeTriage from '../assets/bento/realtime-triage.svg';
+import iconAutoRemediation from '../assets/bento/auto-remediation.svg';
+import iconPostureTrend from '../assets/bento/posture-trend.svg';
+import iconZeroAgentScan from '../assets/bento/zero-agent-scan.svg';
+import iconMultiCloudSync from '../assets/bento/multi-cloud-sync.svg';
+import iconSignalFilter from '../assets/bento/signal-filter.svg';
+import iconIamLeastPriv from '../assets/bento/iam-least-privilege.svg';
+import iconDriftDetection from '../assets/bento/drift-detection.svg';
+import badgeCis from '../assets/compliance/cis-benchmarks.svg';
+import badgeIso from '../assets/compliance/iso-27001.svg';
+import badgeSoc2 from '../assets/compliance/soc2-type2.svg';
+import badgeGdpr from '../assets/compliance/gdpr-hipaa.svg';
+import relReadOnlyIam from '../assets/reliability/read-only-iam.svg';
+import relZeroImpactApi from '../assets/reliability/zero-impact-api.svg';
+import relSlaHealth from '../assets/reliability/sla-health.svg';
 import LoginPage from './LoginPage';
 import ThreatsPage, { THREATS, THREAT_CATEGORIES } from './ThreatsPage';
 import { API_URL } from '../config';
 import './LandingPage.css';
 
 const METRICS = [
-  { value: '24/7', label: 'Cloud Activity Monitoring' },
-  { value: '4', label: 'Major Security Standards' },
-  { value: 'Read-Only', label: 'Safe Account Setup' },
-  { value: '1-Click', label: 'Rollback Protection' }
+  { value: '16', label: 'Cloud Threats Covered' },
+  { value: '24/7', label: 'Live Cloud Monitoring' },
+  { value: '4', label: 'Compliance Standards' },
+  { value: '1-Click', label: 'Safe Fix & Rollback' }
 ];
 
 const MODULES = [
   {
-    icon: GitMerge,
+    iconUrl: iconRealtimeTriage,
     title: 'Connected Incident View',
-    desc: 'Brings related login warnings, permission changes, and unusual requests together in one timeline.'
+    desc: 'Groups related login warnings, permission changes, and unusual requests into one clear timeline.'
   },
   {
-    icon: FileCheck,
-    title: 'Audit-Ready Reports',
-    desc: 'Track compliance status for ISO 27001, SOC 2, CIS, and GDPR with downloadable PDF and CSV reports.'
+    iconUrl: iconAutoRemediation,
+    title: 'Safe Remediation & Rollback',
+    desc: 'Preview the exact change before applying any fix, with instant one-click rollback if needed.'
   },
   {
-    icon: Users,
-    title: 'Team Access Controls',
+    iconUrl: iconPostureTrend,
+    title: 'Unified Risk Score',
+    desc: 'Tracks your overall cloud, identity, and threat health in one clear 0–100 score over time.'
+  },
+  {
+    iconUrl: iconZeroAgentScan,
+    title: 'Audit-Ready PDF & CSV Reports',
+    desc: 'Maps findings to ISO 27001, SOC 2, CIS, and GDPR with instant executive PDF and CSV exports.'
+  },
+  {
+    iconUrl: iconMultiCloudSync,
+    title: 'Full Cloud Asset Inventory',
+    desc: 'Automatically lists storage buckets, servers, databases, security groups, and IAM accounts.'
+  },
+  {
+    iconUrl: iconSignalFilter,
+    title: 'Live Activity & Alert Stream',
+    desc: 'Watch security events, posture changes, and email alerts update in real time.'
+  },
+  {
+    iconUrl: iconIamLeastPriv,
+    title: 'Role-Based Team Access',
     desc: 'Give admins, security analysts, and auditors only the exact permissions each role needs.'
   },
   {
-    icon: Radio,
-    title: 'Live Activity Feed',
-    desc: 'Watch security events and posture changes appear in your dashboard the moment they happen.'
-  },
-  {
-    icon: Server,
-    title: 'Full Cloud Inventory',
-    desc: 'Automatically lists storage buckets, servers, databases, firewall rules, and user accounts.'
-  },
-  {
-    icon: RotateCcw,
+    iconUrl: iconDriftDetection,
     title: 'Complete Change History',
-    desc: 'Every previewed check, applied fix, and rollback stays recorded for reviews and audits.'
+    desc: 'Every previewed check, applied fix, and rollback stays recorded for security reviews.'
   }
 ];
+
+const SAFETY_PILLARS = [
+  {
+    iconUrl: relReadOnlyIam,
+    title: 'Read-Only by Default',
+    desc: 'Connects with read-only cloud permissions. Zero agents installed on your servers and zero impact on live traffic.'
+  },
+  {
+    iconUrl: relZeroImpactApi,
+    title: 'Preview Before Every Fix',
+    desc: 'Every remediation shows the exact resource and change first so your team never makes blind production edits.'
+  },
+  {
+    iconUrl: relSlaHealth,
+    title: 'Instant Rollback & Audit Trail',
+    desc: 'Undo any applied change in one step, with every action logged for compliance and leadership reviews.'
+  }
+];
+
+const PREVIEW_THREAT_IDS = [
+  'brute-force',
+  'account-takeover',
+  'privilege-escalation',
+  'data-exfiltration',
+  'database-attacks',
+  'malware-ransomware'
+];
+
+const FEATURED_THREATS = PREVIEW_THREAT_IDS
+  .map((id) => THREATS.find((t) => t.id === id))
+  .filter(Boolean);
 
 const WORKFLOW_STEPS = [
   {
@@ -92,28 +150,32 @@ const WORKFLOW_STEPS = [
 
 const COMPLIANCE_STANDARDS = [
   {
-    code: 'CIS v3.0',
-    coverage: 'Cloud Baseline',
-    name: 'CIS AWS Foundations Benchmark',
-    desc: 'Covers public storage protection, login hygiene, root account safety, and activity logging.'
+    code: 'CIS',
+    iconUrl: badgeCis,
+    coverage: 'AWS Checklist',
+    name: 'AWS Safety Checklist',
+    desc: 'Checks private storage, login protection, root account safety, and activity logging.'
   },
   {
     code: 'ISO 27001',
-    coverage: 'Security Controls',
-    name: 'ISO/IEC 27001:2022',
-    desc: 'Helps track access controls, encryption posture, and security incident records.'
+    iconUrl: badgeIso,
+    coverage: 'Global Standard',
+    name: 'Global Security Standard',
+    desc: 'Tracks access controls, encryption settings, and incident history in one place.'
   },
   {
     code: 'SOC 2',
-    coverage: 'Type II',
-    name: 'SOC 2 Trust Criteria',
-    desc: 'Keeps security, availability, and confidentiality checks ready for customer audits.'
+    iconUrl: badgeSoc2,
+    coverage: 'Enterprise Audits',
+    name: 'Enterprise Audit Readiness',
+    desc: 'Keeps security and availability checks ready whenever customers ask for proof.'
   },
   {
     code: 'GDPR',
-    coverage: 'Article 32',
-    name: 'GDPR Data Protection',
-    desc: 'Verifies sensitive storage encryption and continuous monitoring of data access.'
+    iconUrl: badgeGdpr,
+    coverage: 'Data Privacy',
+    name: 'Data Privacy & Encryption',
+    desc: 'Verifies that sensitive storage is encrypted and unauthorized access is monitored.'
   }
 ];
 
@@ -400,7 +462,15 @@ export default function LandingPage({ onLogin }) {
       ) : (
         <>
       {/* Hero Section */}
-      <section id="hero" className="lp-hero">
+      <section
+        id="hero"
+        className="lp-hero"
+        style={{
+          backgroundImage: `url(${heroDotGridUrl})`,
+          backgroundRepeat: 'repeat',
+          backgroundSize: '28px 28px'
+        }}
+      >
         <div className="lp-container lp-hero-centered">
           <div className="lp-hero-pill">
             <ShieldCheck size={15} className="lp-hero-pill-icon" />
@@ -434,6 +504,14 @@ export default function LandingPage({ onLogin }) {
             >
               Sign In
             </button>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '14px', marginBottom: '6px' }}>
+            <img
+              src={multiCloudPillsUrl}
+              alt="Supports AWS, Google Cloud, and Microsoft Azure"
+              style={{ height: '28px', width: 'auto', opacity: 0.92 }}
+            />
           </div>
 
           {/* Floating Metrics Card */}
@@ -599,6 +677,52 @@ export default function LandingPage({ onLogin }) {
         </div>
       </section>
 
+      {/* Featured Threat Protections (6 of 16 + View All CTA) */}
+      <section className="lp-section lp-section-muted">
+        <div className="lp-container">
+          <div className="lp-section-head">
+            <p className="lp-eyebrow">16 Threats Covered</p>
+            <h2 className="lp-section-title">Protection across every cloud attack path</h2>
+            <p className="lp-section-sub">
+              From stolen logins and exposed databases to ransomware and traffic floods — here are six of the 16 threats we monitor continuously.
+            </p>
+          </div>
+
+          <div className="lp-threat-preview-grid">
+            {FEATURED_THREATS.map((item) => (
+              <article key={item.id} className="lp-threat-preview-card">
+                <div className="lp-threat-preview-media">
+                  <img
+                    src={item.image}
+                    alt={item.title}
+                    width="640"
+                    height="480"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <div className="lp-threat-preview-body">
+                  <p className="lp-threat-preview-cat">{item.category}</p>
+                  <h3 className="lp-threat-preview-title">{item.title}</h3>
+                  <p className="lp-threat-preview-desc">{item.summary}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="lp-threat-preview-more">
+            <button
+              type="button"
+              className="lp-btn lp-btn-outline lp-btn-lg"
+              onClick={() => navigateToThreats('All')}
+            >
+              <span>View all 16 threats covered</span>
+              <ArrowRight size={16} />
+            </button>
+          </div>
+        </div>
+      </section>
+
       {/* Dark Contrast Band: Operational Modules */}
       <section className="lp-dark-band">
         <div className="lp-container">
@@ -611,20 +735,17 @@ export default function LandingPage({ onLogin }) {
           </div>
 
           <div className="lp-modules-grid">
-            {MODULES.map((mod) => {
-              const Icon = mod.icon;
-              return (
-                <div key={mod.title} className="lp-module-card">
-                  <div className="lp-module-icon">
-                    <Icon size={20} />
-                  </div>
-                  <div>
-                    <h3 className="lp-module-title">{mod.title}</h3>
-                    <p className="lp-module-desc">{mod.desc}</p>
-                  </div>
+            {MODULES.map((mod) => (
+              <div key={mod.title} className="lp-module-card">
+                <div className="lp-module-icon">
+                  <img src={mod.iconUrl} alt="" style={{ width: '20px', height: '20px', objectFit: 'contain' }} />
                 </div>
-              );
-            })}
+                <div>
+                  <h3 className="lp-module-title">{mod.title}</h3>
+                  <p className="lp-module-desc">{mod.desc}</p>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="lp-dark-cta-wrap">
@@ -636,6 +757,13 @@ export default function LandingPage({ onLogin }) {
             >
               <span>Try Live Console</span>
               <ArrowRight size={16} />
+            </button>
+            <button
+              type="button"
+              className="lp-btn lp-btn-link-light"
+              onClick={() => navigateToThreats('All')}
+            >
+              View all 16 threats covered →
             </button>
           </div>
         </div>
@@ -689,11 +817,39 @@ export default function LandingPage({ onLogin }) {
             {COMPLIANCE_STANDARDS.map((std) => (
               <div key={std.code} className="lp-compliance-card">
                 <div className="lp-compliance-top">
-                  <span className="lp-compliance-code">{std.code}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <img src={std.iconUrl} alt="" style={{ width: '22px', height: '22px', objectFit: 'contain' }} />
+                    <span className="lp-compliance-code">{std.code}</span>
+                  </div>
                   <span className="lp-compliance-cov">{std.coverage}</span>
                 </div>
                 <h3 className="lp-compliance-name">{std.name}</h3>
                 <p className="lp-compliance-desc">{std.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Safety & Reliability Strip */}
+      <section className="lp-section">
+        <div className="lp-container">
+          <div className="lp-section-head">
+            <p className="lp-eyebrow">Built for Production Safety</p>
+            <h2 className="lp-section-title">Reliable protection without risking uptime</h2>
+            <p className="lp-section-sub">
+              Designed so security teams can monitor continuously and fix issues without breaking live apps.
+            </p>
+          </div>
+
+          <div className="lp-safety-grid">
+            {SAFETY_PILLARS.map((item) => (
+              <div key={item.title} className="lp-safety-card">
+                <div className="lp-safety-icon">
+                  <img src={item.iconUrl} alt="" style={{ width: '20px', height: '20px', objectFit: 'contain' }} />
+                </div>
+                <h3 className="lp-safety-title">{item.title}</h3>
+                <p className="lp-safety-desc">{item.desc}</p>
               </div>
             ))}
           </div>
