@@ -112,7 +112,7 @@ class PGConnWrapper:
 
 
 def get_conn():
-    global _PG_POOL
+    global _PG_POOL, DATABASE_URL
     if DATABASE_URL and (DATABASE_URL.startswith("postgres://") or DATABASE_URL.startswith("postgresql://")):
         import psycopg2
         import psycopg2.extras
@@ -120,24 +120,31 @@ def get_conn():
         if _PG_POOL is None:
             try:
                 _PG_POOL = psycopg2.pool.SimpleConnectionPool(minconn=1, maxconn=5, dsn=DATABASE_URL)
-            except Exception:
-                raw_conn = psycopg2.connect(DATABASE_URL, connect_timeout=5)
-                return PGConnWrapper(raw_conn)
-        try:
-            raw_conn = _PG_POOL.getconn()
-            if raw_conn.closed:
+            except Exception as pool_err:
                 try:
-                    _PG_POOL.putconn(raw_conn, close=True)
+                    raw_conn = psycopg2.connect(DATABASE_URL, connect_timeout=5)
+                    return PGConnWrapper(raw_conn)
+                except Exception as conn_err:
+                    if os.environ.get("ENVIRONMENT", "").lower() == "production":
+                        raise
+                    print(f"[DB] PostgreSQL unreachable ({conn_err}); falling back to local SQLite ({DB_PATH}).")
+                    DATABASE_URL = ""
+        if DATABASE_URL and _PG_POOL is not None:
+            try:
+                raw_conn = _PG_POOL.getconn()
+                if raw_conn.closed:
+                    try:
+                        _PG_POOL.putconn(raw_conn, close=True)
+                    except Exception:
+                        pass
+                    raw_conn = _PG_POOL.getconn()
+                return PGConnWrapper(raw_conn, pool=_PG_POOL)
+            except Exception:
+                try:
+                    raw_conn = psycopg2.connect(DATABASE_URL, connect_timeout=5)
+                    return PGConnWrapper(raw_conn)
                 except Exception:
                     pass
-                raw_conn = _PG_POOL.getconn()
-            return PGConnWrapper(raw_conn, pool=_PG_POOL)
-        except Exception:
-            try:
-                raw_conn = psycopg2.connect(DATABASE_URL, connect_timeout=5)
-                return PGConnWrapper(raw_conn)
-            except Exception:
-                pass
 
     conn = sqlite3.connect(DB_PATH, timeout=10.0)
     conn.row_factory = sqlite3.Row
