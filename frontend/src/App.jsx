@@ -27,7 +27,7 @@ import {
   Menu,
   X
 } from 'lucide-react';
-import logoUrl from './assets/brand/ram-logo-mark.svg';
+import logoUrl from './assets/landing/logo.webp';
 import LoginPage from './components/LoginPage';
 import LandingPage from './components/LandingPage';
 import OverviewTab from './components/OverviewTab';

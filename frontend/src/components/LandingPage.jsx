@@ -16,7 +16,7 @@ import {
   Users,
   X
 } from 'lucide-react';
-import logoUrl from '../assets/brand/ram-logo-mark.svg';
+import logoUrl from '../assets/landing/logo.webp';
 import heroDashboardUrl from '../assets/landing/hero-dashboard.webp';
 import heroDotGridUrl from '../assets/hero-accents/hero-dot-grid.svg';
 import multiCloudPillsUrl from '../assets/hero-accents/multi-cloud-pill-badges.svg';
