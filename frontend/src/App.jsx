@@ -43,6 +43,9 @@ import { Toast, ErrorBoundary } from './components/SharedComponents';
 import { API_URL, WS_URL, WS_SUPPORTED } from './config';
 import './index.css';
 
+// Global timeout so requests never hang indefinitely
+axios.defaults.timeout = 15000;
+
 // Centralized Axios interceptor attaching Bearer token for all authenticated requests
 axios.interceptors.request.use(
   (config) => {
@@ -53,6 +56,54 @@ axios.interceptors.request.use(
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+// Single-flight refresh token rotation on 401 responses
+let _refreshPromise = null;
+axios.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    const status = error.response?.status;
+    const detail = String(error.response?.data?.detail || '');
+    const url = String(originalRequest?.url || '');
+    const isAuthRoute = url.includes('/auth/login') || url.includes('/auth/register') || url.includes('/auth/google') || url.includes('/auth/refresh');
+    const isInvalidSession = status === 401 || (status === 403 && /invalid token|expired|revoked|signature/i.test(detail));
+
+    if (isInvalidSession && originalRequest && !originalRequest._retry && !isAuthRoute) {
+      const refreshToken = localStorage.getItem('refresh_token');
+      if (!refreshToken) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        window.dispatchEvent(new Event('ram:session-expired'));
+        return Promise.reject(error);
+      }
+
+      originalRequest._retry = true;
+      try {
+        if (!_refreshPromise) {
+          _refreshPromise = axios.post(`${API_URL}/auth/refresh`, { refresh_token: refreshToken })
+            .finally(() => { _refreshPromise = null; });
+        }
+        const refreshRes = await _refreshPromise;
+        const data = refreshRes.data?.data;
+        if (data?.token) {
+          localStorage.setItem('token', data.token);
+          if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
+          if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${data.token}`;
+          return axios(originalRequest);
+        }
+      } catch {
+        localStorage.removeItem('token');
+        localStorage.removeItem('refresh_token');
+        localStorage.removeItem('user');
+        window.dispatchEvent(new Event('ram:session-expired'));
+      }
+    }
+    return Promise.reject(error);
+  }
 );
 
 export const getLiveUtcTime = () => {
@@ -176,6 +227,13 @@ const App = () => {
         setActiveTab('datasources');
       }
     }
+
+    const onSessionExpired = () => {
+      setUser(null);
+      setToken(null);
+    };
+    window.addEventListener('ram:session-expired', onSessionExpired);
+    return () => window.removeEventListener('ram:session-expired', onSessionExpired);
   }, []);
 
   const handleLogin = (userData, tokenData) => {
@@ -188,9 +246,15 @@ const App = () => {
   };
 
   const handleLogout = () => {
+    const rt = localStorage.getItem('refresh_token');
+    const access = localStorage.getItem('token');
+    if (access || rt) {
+      axios.post(`${API_URL}/auth/logout`, { refresh_token: rt || '' }).catch(() => {});
+    }
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');
+    localStorage.removeItem('refresh_token');
     localStorage.removeItem('user');
   };
 
@@ -209,7 +273,14 @@ const App = () => {
       setFindings(res.data.data || []);
     } catch (err) {
       console.error("Error fetching findings:", err);
-      setFindingsError(err.response?.data?.detail || err.message || "Failed to fetch security findings");
+      const status = err.response?.status;
+      if (!err.response) {
+        setFindingsError("Unable to reach the security service right now. Please check your connection and try again.");
+      } else if (status >= 500) {
+        setFindingsError("We are having trouble loading your security overview right now. Please try again in a moment.");
+      } else {
+        setFindingsError(err.response?.data?.detail || "Could not load your security overview. Please try again.");
+      }
     } finally {
       if (!isPolling) setFindingsLoading(false);
     }

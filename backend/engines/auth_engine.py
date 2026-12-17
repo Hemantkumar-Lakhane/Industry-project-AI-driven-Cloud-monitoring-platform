@@ -28,7 +28,52 @@ if not JWT_SECRET:
     print("[AUTH] Using development JWT_SECRET. Set JWT_SECRET in production.")
 
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 24
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.environ.get("ACCESS_TOKEN_EXPIRE_MINUTES", 30))
+REFRESH_TOKEN_EXPIRE_DAYS = int(os.environ.get("REFRESH_TOKEN_EXPIRE_DAYS", 7))
+JWT_EXPIRATION_HOURS = ACCESS_TOKEN_EXPIRE_MINUTES / 60.0
+
+
+def _ensure_refresh_table(conn):
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS refresh_tokens (
+                jti TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked INTEGER DEFAULT 0,
+                created_at TEXT
+            )
+        """)
+    except Exception:
+        pass
+
+
+def _issue_refresh_token(user_id: str) -> str:
+    """Issue a single-use, rotating refresh token and persist its JTI."""
+    now = datetime.now(timezone.utc)
+    exp = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    jti = uuid.uuid4().hex
+    conn = get_conn()
+    try:
+        _ensure_refresh_table(conn)
+        conn.execute(
+            "INSERT INTO refresh_tokens (jti, user_id, expires_at, revoked, created_at) VALUES (?, ?, ?, 0, ?)",
+            (jti, user_id, exp.isoformat(), now.isoformat())
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    payload = {
+        "user_id": user_id,
+        "jti": jti,
+        "type": "refresh",
+        "iat": now,
+        "iat_ms": int(now.timestamp() * 1000),
+        "exp": exp,
+        "iss": "ram-antivirus-cloud-security"
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
 def _hash_password(password: str) -> str:
@@ -430,18 +475,20 @@ def login_user(username: str, password: str) -> Dict:
         "permissions": ROLE_PERMISSIONS[user["role"]]["permissions"],
         "iat": now,
         "iat_ms": int(now.timestamp() * 1000),
-        "exp": now + timedelta(hours=JWT_EXPIRATION_HOURS),
+        "exp": now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
         "iss": "ram-antivirus-cloud-security"
     }
     
     token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    refresh_token = _issue_refresh_token(user["user_id"])
     
     return {
         "success": True,
         "token": token,
         "access_token": token,
+        "refresh_token": refresh_token,
         "token_type": "Bearer",
-        "expires_in": JWT_EXPIRATION_HOURS * 3600,
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "user": {
             "user_id": user["user_id"],
             "org_id": org_id,
@@ -560,18 +607,20 @@ def login_google_user(email: str, name: str, google_sub: str) -> Dict:
         "permissions": ROLE_PERMISSIONS.get(role, {}).get("permissions", []),
         "iat": now_dt,
         "iat_ms": int(now_dt.timestamp() * 1000),
-        "exp": now_dt + timedelta(hours=JWT_EXPIRATION_HOURS),
+        "exp": now_dt + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
         "iss": "ram-antivirus-cloud-security"
     }
 
     token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    refresh_token = _issue_refresh_token(user["user_id"])
 
     return {
         "success": True,
         "token": token,
         "access_token": token,
+        "refresh_token": refresh_token,
         "token_type": "Bearer",
-        "expires_in": JWT_EXPIRATION_HOURS * 3600,
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         "user": {
             "user_id": user["user_id"],
             "org_id": org_id,
@@ -595,6 +644,8 @@ def verify_token(token: str) -> Dict:
     """
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        if payload.get("type") == "refresh":
+            return {"valid": False, "error": "Refresh token cannot be used as an access token"}
         revoked_ms = get_user_tokens_revoked_at_ms(payload.get("user_id"))
         if revoked_ms > 0:
             token_iat_ms = payload.get("iat_ms") or (int(payload.get("iat", 0)) * 1000)
@@ -605,6 +656,134 @@ def verify_token(token: str) -> Dict:
         return {"valid": False, "error": "Token has expired"}
     except jwt.InvalidTokenError as e:
         return {"valid": False, "error": f"Invalid token: {str(e)}"}
+
+
+def refresh_access_token(refresh_token: str) -> Dict:
+    """
+    Validate a rotating refresh token, detect replay reuse, revoke the old JTI,
+    and issue a fresh access + refresh token pair.
+    """
+    if not refresh_token:
+        return {"success": False, "error": "Refresh token is required"}
+    try:
+        payload = jwt.decode(refresh_token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        return {"success": False, "error": "Refresh token has expired. Please sign in again."}
+    except jwt.InvalidTokenError:
+        return {"success": False, "error": "Invalid refresh token"}
+
+    if payload.get("type") != "refresh":
+        return {"success": False, "error": "Token is not a refresh token"}
+
+    user_id = payload.get("user_id")
+    jti = payload.get("jti")
+    if not user_id or not jti:
+        return {"success": False, "error": "Malformed refresh token"}
+
+    revoked_ms = get_user_tokens_revoked_at_ms(user_id)
+    if revoked_ms > 0:
+        token_iat_ms = payload.get("iat_ms") or (int(payload.get("iat", 0)) * 1000)
+        if token_iat_ms <= revoked_ms:
+            return {"success": False, "error": "Session has been revoked"}
+
+    conn = get_conn()
+    try:
+        _ensure_refresh_table(conn)
+        row = conn.execute("SELECT * FROM refresh_tokens WHERE jti = ?", (jti,)).fetchone()
+        if not row:
+            return {"success": False, "error": "Unknown refresh token"}
+        row_dict = dict(row)
+        if row_dict.get("revoked"):
+            # Replay detected: revoke all refresh tokens for this user
+            conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+            conn.commit()
+            return {"success": False, "error": "Refresh token reuse detected; session revoked"}
+
+        conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE jti = ?", (jti,))
+        user_row = conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+
+    user = _row_to_user(user_row)
+    if not user or not user.get("is_active"):
+        return {"success": False, "error": "User account is inactive"}
+
+    org_id = user.get("org_id") or "org_default"
+    company_name = "RAM Antivirus"
+    external_id = ""
+    c2 = get_conn()
+    try:
+        org_row = c2.execute("SELECT name, external_id, status FROM organizations WHERE org_id = ?", (org_id,)).fetchone()
+        if org_row:
+            od = dict(org_row)
+            if (od.get("status") or "active").lower() == "suspended":
+                return {"success": False, "error": "Organization is suspended"}
+            company_name = od.get("name") or company_name
+            external_id = od.get("external_id") or ""
+    finally:
+        c2.close()
+
+    now = datetime.now(timezone.utc)
+    role = user.get("role") or "viewer"
+    role_label = ROLE_PERMISSIONS.get(role, {}).get("label", "Viewer")
+    perms = ROLE_PERMISSIONS.get(role, {}).get("permissions", [])
+    access_payload = {
+        "user_id": user["user_id"],
+        "username": user["username"],
+        "role": role,
+        "role_label": role_label,
+        "org_id": org_id,
+        "company_name": company_name,
+        "permissions": perms,
+        "iat": now,
+        "iat_ms": int(now.timestamp() * 1000),
+        "exp": now + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+        "iss": "ram-antivirus-cloud-security"
+    }
+    new_access = jwt.encode(access_payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    new_refresh = _issue_refresh_token(user_id)
+    return {
+        "success": True,
+        "token": new_access,
+        "access_token": new_access,
+        "refresh_token": new_refresh,
+        "token_type": "Bearer",
+        "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        "user": {
+            "user_id": user["user_id"],
+            "org_id": org_id,
+            "company_name": company_name,
+            "external_id": external_id,
+            "username": user["username"],
+            "email": user["email"],
+            "role": role,
+            "role_label": role_label,
+            "full_name": user["full_name"],
+            "permissions": perms
+        }
+    }
+
+
+def revoke_refresh_token(refresh_token: str = "", user_id: str = "") -> bool:
+    """Revoke a specific refresh token (or all refresh tokens for a user on logout)."""
+    conn = get_conn()
+    try:
+        _ensure_refresh_table(conn)
+        if refresh_token:
+            try:
+                payload = jwt.decode(refresh_token, JWT_SECRET, algorithms=[JWT_ALGORITHM], options={"verify_exp": False})
+                jti = payload.get("jti")
+                if jti:
+                    conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE jti = ?", (jti,))
+            except Exception:
+                pass
+        if user_id:
+            conn.execute("UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?", (user_id,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
 
 
 def check_permission(token: str, required_permission: str) -> Dict:

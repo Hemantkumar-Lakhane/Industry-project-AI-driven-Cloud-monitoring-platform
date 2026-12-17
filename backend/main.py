@@ -50,6 +50,7 @@ from engines.compliance_engine import (
 )
 from engines.auth_engine import (
     register_user, register_company, login_user, login_google_user, verify_token, check_permission,
+    refresh_access_token, revoke_refresh_token,
     get_all_users, deactivate_user, reactivate_user, get_role_info, ROLE_PERMISSIONS,
     create_ws_ticket, redeem_ws_ticket, validate_ws_auth
 )
@@ -79,7 +80,7 @@ from engines.db import (
     get_all_organizations_db, create_organization_db,
     update_organization_status_db, get_fleet_overview_db,
     revoke_user_sessions_db,
-    save_notification_settings, get_notification_settings
+    save_notification_settings, get_notification_settings, save_contact_enquiry
 )
 from engines.asset_engine import discover_assets, get_asset_inventory, check_connectors
 from engines.vulnerability_engine import (
@@ -448,7 +449,10 @@ def _require_permission(
         raise HTTPException(status_code=401, detail="Authorization header required")
     result = check_permission(token, permission)
     if not result.get("authorized"):
-        raise HTTPException(status_code=403, detail=result.get("error", "Forbidden"))
+        err_msg = str(result.get("error", "Forbidden"))
+        if any(k in err_msg.lower() for k in ("token", "expired", "revoked", "signature", "refresh")):
+            raise HTTPException(status_code=401, detail=err_msg)
+        raise HTTPException(status_code=403, detail=err_msg)
     return result.get("user")
 
 
@@ -484,24 +488,36 @@ def _extract_user(authorization: Optional[str] = None, credentials: Optional[HTT
     return None
 
 
+import time as _time
+_DEMO_EVENTS_CACHE: Dict[str, Any] = {"ts": 0.0, "events": None}
+
+
 def _get_events(normal: int = 80, attacks: int = 15, org_id: Optional[str] = None, limit: Optional[int] = None, service: Optional[str] = None, force_refresh: bool = False, time_window: str = "24h"):
     """
     Returns events for the active tenant.
     For regular tenants: Only returns real AWS CloudTrail events if the tenant has connected AWS.
-    For demo tenant ('org_demo'): returns simulated Wazuh telemetry / attack simulator batch.
+    For demo tenant ('org_demo'): returns cached simulated Wazuh telemetry / attack simulator batch.
     """
     target_count = limit if limit else (normal + attacks)
     if org_id == "org_demo":
+        now_ts = _time.time()
+        if not force_refresh and _DEMO_EVENTS_CACHE["events"] is not None and (now_ts - _DEMO_EVENTS_CACHE["ts"] < 30.0):
+            return _DEMO_EVENTS_CACHE["events"][:target_count]
+        events_batch = []
         try:
             from simulator.wazuh_reader import read_wazuh_logs
-            logs = read_wazuh_logs(max_events=target_count)
+            logs = read_wazuh_logs(max_events=max(target_count, 100))
             if logs:
-                return logs
-            from simulator.attack_simulator import run_full_simulation
-            return run_full_simulation(normal_count=normal, attack_count=attacks)
+                events_batch = logs
         except Exception:
+            events_batch = []
+        if not events_batch:
             from simulator.attack_simulator import run_full_simulation
-            return run_full_simulation(normal_count=normal, attack_count=attacks)
+            sim_bundle = run_full_simulation(intensity="high")
+            events_batch = [ev for sc in sim_bundle.get("scenarios", []) for ev in sc.get("events", [])]
+        _DEMO_EVENTS_CACHE["events"] = events_batch
+        _DEMO_EVENTS_CACHE["ts"] = now_ts
+        return events_batch[:target_count]
 
     try:
         from engines.cloud_connector import probe_cloud_connectivity, fetch_live_cloudtrail_events
@@ -767,6 +783,44 @@ def api_auth_google(request: Request, payload: Dict[str, Any] = Body(...)):
         raise HTTPException(status_code=400, detail=result.get("error", "Google authentication failed"))
 
     return {"status": "success", "data": result}
+
+
+@app.post(
+    "/api/auth/refresh",
+    tags=["Authentication & Access Control"],
+    summary="Rotate Refresh Token & Issue Fresh Access Token",
+    description="Exchange a valid rotating refresh token for a new short-lived access token and a new single-use refresh token."
+)
+@limiter.limit("15/minute")
+def api_refresh_token(
+    request: Request,
+    payload: Dict[str, Any] = Body(...)
+):
+    rt = str(payload.get("refresh_token") or "").strip()
+    result = refresh_access_token(rt)
+    if not result.get("success"):
+        raise HTTPException(status_code=401, detail=result.get("error", "Invalid or expired refresh token"))
+    return {"status": "success", "data": result}
+
+
+@app.post(
+    "/api/auth/logout",
+    tags=["Authentication & Access Control"],
+    summary="Logout & Revoke Session Tokens",
+    description="Revoke the active refresh token and invalidate all previously issued access tokens for the current user."
+)
+def api_logout(
+    payload: Optional[Dict[str, Any]] = Body(default=None),
+    authorization: Optional[str] = Header(None, description="Bearer token"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
+):
+    user = _extract_user(authorization, credentials)
+    rt = str((payload or {}).get("refresh_token") or "").strip()
+    uid = user.get("user_id") if user else ""
+    revoke_refresh_token(refresh_token=rt, user_id=uid)
+    if uid:
+        revoke_user_sessions_db(uid)
+    return {"status": "success", "message": "Session logged out and tokens revoked"}
 
 
 @app.get(
@@ -1526,7 +1580,8 @@ def get_dashboard_summary(
     if org_id == "org_demo":
         from simulator.attack_simulator import run_full_simulation
         from engines.cspm_engine import run_cspm_scan
-        sim_events = run_full_simulation(normal_count=80, attack_count=20)
+        sim_bundle = run_full_simulation(intensity="high")
+        sim_events = [ev for sc in sim_bundle.get("scenarios", []) for ev in sc.get("events", [])]
         sim_cspm = run_cspm_scan(sim_events)
         crit_count = sum(1 for f in sim_cspm if str(f.get("severity", "")).lower() == "critical")
         high_count = sum(1 for f in sim_cspm if str(f.get("severity", "")).lower() == "high")
@@ -3911,6 +3966,117 @@ def api_save_notification_settings(
         raise HTTPException(status_code=403, detail="Alert recipient email must belong to an active user in your workspace.")
     saved = save_notification_settings(org_id, payload)
     return {"status": "success", "data": saved}
+
+
+_ENQUIRY_BUCKETS: Dict[str, List[float]] = {}
+_ENQUIRY_GLOBAL_BUCKET: List[float] = []
+
+
+def _check_enquiry_bucket(client_ip: str, email: str) -> Optional[str]:
+    """Token-bucket style hourly limits per IP, per email, and globally."""
+    now = _time.time()
+    cutoff = now - 3600.0
+    _ENQUIRY_GLOBAL_BUCKET[:] = [t for t in _ENQUIRY_GLOBAL_BUCKET if t > cutoff]
+    if len(_ENQUIRY_GLOBAL_BUCKET) >= 20:
+        return "Too many enquiries right now. Please try again shortly or message us on WhatsApp."
+
+    ip_key = f"ip:{client_ip}"
+    ip_hits = [t for t in _ENQUIRY_BUCKETS.get(ip_key, []) if t > cutoff]
+    if len(ip_hits) >= 3:
+        _ENQUIRY_BUCKETS[ip_key] = ip_hits
+        return "Too many enquiries from your network. Please wait a bit or use WhatsApp."
+
+    em_key = f"em:{email.lower()}"
+    em_hits = [t for t in _ENQUIRY_BUCKETS.get(em_key, []) if t > cutoff]
+    if len(em_hits) >= 2:
+        _ENQUIRY_BUCKETS[em_key] = em_hits
+        return "We already received your recent enquiry. We will reply shortly."
+
+    ip_hits.append(now)
+    em_hits.append(now)
+    _ENQUIRY_BUCKETS[ip_key] = ip_hits
+    _ENQUIRY_BUCKETS[em_key] = em_hits
+    _ENQUIRY_GLOBAL_BUCKET.append(now)
+    return None
+
+
+@app.post(
+    "/api/public/enquiry",
+    tags=["General"],
+    summary="Submit Landing Page Enquiry",
+    description="Public rate-limited endpoint to submit a demo or support enquiry from the landing page."
+)
+@limiter.limit("5/minute")
+def api_submit_enquiry(
+    request: Request,
+    payload: Dict[str, Any] = Body(...)
+):
+    # Silent honeypot drop for automated bots
+    if str(payload.get("website") or "").strip():
+        return {"status": "success", "message": "Enquiry received. We will get back to you shortly."}
+
+    name = re.sub(r"[\r\n]+", " ", str(payload.get("name") or "")).strip()
+    email = re.sub(r"[\r\n\s]+", "", str(payload.get("email") or "")).strip()
+    phone = re.sub(r"[\r\n]+", " ", str(payload.get("phone") or "")).strip()
+    topic = re.sub(r"[\r\n]+", " ", str(payload.get("topic") or "Cloud Security Demo")).strip()
+    message = str(payload.get("message") or "").strip()
+
+    if len(name) < 2:
+        raise HTTPException(status_code=400, detail="Please enter your name.")
+    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    client_ip = request.client.host if request.client else "unknown"
+    limit_err = _check_enquiry_bucket(client_ip, email)
+    if limit_err:
+        raise HTTPException(status_code=429, detail=limit_err)
+
+    saved = save_contact_enquiry(name=name, email=email, phone=phone, topic=topic, message=message)
+
+    owner_email = os.environ.get("ALERT_EMAIL_FROM", "").strip()
+    if owner_email:
+        details = {
+            "Name": name,
+            "Email": email,
+            "Phone / WhatsApp": phone or "Not provided",
+            "Topic": topic,
+            "Message": message or "No additional message",
+        }
+        send_alert_email(
+            subject=f"New Enquiry: {topic} ({name})",
+            body="\n".join(f"{k}: {v}" for k, v in details.items()),
+            recipient=owner_email,
+            org_id="org_enquiry",
+            is_test=False,
+            severity="info",
+            details=details,
+            recommendation=f"Reply directly to {email}" + (f" or reach out at {phone}." if phone else "."),
+        )
+
+        # Send instant confirmation + demo access to the visitor
+        is_demo_req = "demo" in topic.lower()
+        visitor_details = {
+            "Name": name,
+            "Request": topic,
+            "Demo Console": os.environ.get("RAM_FRONTEND_URL", "https://d3sa9ma9swl1ef.cloudfront.net"),
+            "Demo Login": "demo / demo123 (or click Try Live Console on the home page)"
+        } if is_demo_req else {
+            "Name": name,
+            "Topic": topic,
+            "Status": "Received — we will reply shortly"
+        }
+        send_alert_email(
+            subject="Thanks for contacting RAM Antivirus" + (" — Your Live Demo Access" if is_demo_req else ""),
+            body="\n".join(f"{k}: {v}" for k, v in visitor_details.items()),
+            recipient=email,
+            org_id="org_enquiry_reply",
+            is_test=False,
+            severity="info",
+            details=visitor_details,
+            recommendation="Open the console using the button below to explore the live demo, or reply to this email anytime.",
+        )
+
+    return {"status": "success", "data": saved, "message": "Enquiry received. We will get back to you shortly."}
 
 
 # ══════════════════════════════════════════════════════════════════════════════

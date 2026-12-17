@@ -53,6 +53,7 @@ export default function LoginPage({
       });
       const data = res.data.data;
       localStorage.setItem('token', data.token);
+      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('user', JSON.stringify(data.user));
       onLogin(data.user, data.token);
     } catch (err) {
@@ -132,6 +133,7 @@ export default function LoginPage({
         });
         const data = res.data.data;
         localStorage.setItem('token', data.token);
+        if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
         localStorage.setItem('user', JSON.stringify(data.user));
         localStorage.setItem('first_time_setup', 'true');
         onLogin(data.user, data.token);
@@ -142,6 +144,7 @@ export default function LoginPage({
         });
         const data = res.data.data;
         localStorage.setItem('token', data.token);
+        if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
         localStorage.setItem('user', JSON.stringify(data.user));
         onLogin(data.user, data.token);
       }
@@ -167,6 +170,7 @@ export default function LoginPage({
       });
       const data = res.data.data;
       localStorage.setItem('token', data.token);
+      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('user', JSON.stringify(data.user));
       onLogin(data.user, data.token);
     } catch (err) {

@@ -1150,6 +1150,224 @@
   color: #f06a1a;
 }
 
+/* ---------- Hero Multi-Cloud Hover Badges ---------- */
+.lp-cloud-badges {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  margin-bottom: 6px;
+}
+
+.lp-cloud-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.lp-cloud-badge:hover,
+.lp-cloud-badge:focus-visible {
+  transform: translateY(-3px);
+  border-color: #f06a1a;
+  box-shadow: 0 6px 14px rgba(240, 106, 26, 0.16);
+  outline: none;
+}
+
+.lp-cloud-badge-icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.lp-cloud-badge-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  z-index: 20;
+}
+
+.lp-cloud-badge:hover .lp-cloud-badge-pop,
+.lp-cloud-badge:focus-visible .lp-cloud-badge-pop {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* ---------- Enquiry Section ---------- */
+.lp-enquiry-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.lp-enquiry-points {
+  list-style: none;
+  padding: 0;
+  margin: 22px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lp-enquiry-points li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14.5px;
+  color: #334155;
+  font-weight: 500;
+}
+
+.lp-enquiry-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lp-enquiry-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.lp-enquiry-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lp-enquiry-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.lp-enquiry-field input,
+.lp-enquiry-field select,
+.lp-enquiry-field textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lp-enquiry-field input:focus,
+.lp-enquiry-field select:focus,
+.lp-enquiry-field textarea:focus {
+  outline: none;
+  border-color: #f06a1a;
+  box-shadow: 0 0 0 3px rgba(240, 106, 26, 0.12);
+}
+
+.lp-enquiry-status {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lp-enquiry-status.is-ok {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.lp-enquiry-status.is-err {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.lp-whatsapp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 9px;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.22);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.lp-whatsapp-btn:hover {
+  background: #15803d;
+  transform: translateY(-1px);
+}
+
+.lp-enquiry-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.lp-enquiry-tab {
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #475569;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lp-enquiry-tab.is-active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+@media (max-width: 860px) {
+  .lp-enquiry-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .lp-enquiry-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .lp-footer-bottom {
   margin-top: 36px;
   padding-top: 20px;

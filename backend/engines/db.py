@@ -1635,6 +1635,40 @@ def get_notification_settings(org_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
+def save_contact_enquiry(name: str, email: str, phone: str = "", topic: str = "", message: str = "") -> Dict[str, Any]:
+    """Persist a landing-page contact enquiry."""
+    conn = get_conn()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        id_col = "id SERIAL PRIMARY KEY" if getattr(conn, "is_pg", False) else "id INTEGER PRIMARY KEY AUTOINCREMENT"
+        conn.execute(f"""
+            CREATE TABLE IF NOT EXISTS contact_enquiries (
+                {id_col},
+                name TEXT NOT NULL,
+                email TEXT NOT NULL,
+                phone TEXT,
+                topic TEXT,
+                message TEXT,
+                created_at TEXT
+            )
+        """)
+        conn.execute(
+            "INSERT INTO contact_enquiries (name, email, phone, topic, message, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                name[:120],
+                _encrypt_secret(email[:180]),
+                _encrypt_secret(phone[:40]) if phone else "",
+                topic[:120],
+                _encrypt_secret(message[:2000]) if message else "",
+                now
+            )
+        )
+        conn.commit()
+        return {"name": name, "email": email, "topic": topic, "created_at": now}
+    finally:
+        conn.close()
+
+
 # Migration to ensure org_id column on users table
 try:
     _c = get_conn()

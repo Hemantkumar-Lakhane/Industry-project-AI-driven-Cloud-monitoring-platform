@@ -111,17 +111,17 @@ export class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div style={{ padding: '24px', background: 'var(--surface-card)', borderRadius: '12px', border: '1px solid var(--sev-crit, #ef4444)', margin: '20px 0' }}>
-          <h3 style={{ color: 'var(--sev-crit, #ef4444)', margin: '0 0 8px 0', fontSize: '16px' }}>Component Error Recovered</h3>
-          <p style={{ color: 'var(--text-secondary, #94a3b8)', fontSize: '13px', margin: '0 0 12px 0' }}>
-            {this.state.error?.message || 'An unexpected rendering error occurred in this section.'}
+        <div style={{ padding: '24px', background: 'var(--surface-card)', borderRadius: '12px', border: '1px solid var(--border-strong)', margin: '20px 0' }}>
+          <h3 style={{ color: 'var(--text-primary)', margin: '0 0 8px 0', fontSize: '16px', fontWeight: 700 }}>Something went wrong loading this section</h3>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '13.5px', margin: '0 0 14px 0', lineHeight: 1.5 }}>
+            We could not display this view right now. Please try reloading it, or refresh the page if the issue continues.
           </p>
           <button
             className="figma-btn-primary"
             onClick={() => this.setState({ hasError: false, error: null })}
-            style={{ fontSize: '12px', padding: '6px 14px', cursor: 'pointer' }}
+            style={{ fontSize: '12.5px', padding: '7px 16px', cursor: 'pointer' }}
           >
-            Retry Section
+            Reload Section
           </button>
         </div>
       );

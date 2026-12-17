@@ -19,7 +19,9 @@ import {
 import logoUrl from '../assets/landing/logo.webp';
 import heroDashboardUrl from '../assets/landing/hero-dashboard.webp';
 import heroDotGridUrl from '../assets/hero-accents/hero-dot-grid.svg';
-import multiCloudPillsUrl from '../assets/hero-accents/multi-cloud-pill-badges.svg';
+import awsIconUrl from '../assets/connectors/aws-icon.svg';
+import gcpIconUrl from '../assets/connectors/gcp-icon.svg';
+import azureIconUrl from '../assets/connectors/azure-icon.svg';
 import bentoCspmUrl from '../assets/landing/bento-cspm.webp';
 import bentoThreatUrl from '../assets/landing/bento-threat.webp';
 import bentoMlUrl from '../assets/landing/bento-ml.webp';
@@ -211,6 +213,56 @@ export default function LandingPage({ onLogin }) {
   const [openFaq, setOpenFaq] = useState(0);
   const [loadingDemo, setLoadingDemo] = useState(null);
   const [threatsMenuOpen, setThreatsMenuOpen] = useState(false);
+  const [enquiryForm, setEnquiryForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    topic: 'Cloud Security Demo',
+    message: '',
+    website: ''
+  });
+  const [enquirySending, setEnquirySending] = useState(false);
+  const [enquiryResult, setEnquiryResult] = useState(null);
+
+  const handleEnquirySubmit = async (e) => {
+    e.preventDefault();
+    setEnquirySending(true);
+    setEnquiryResult(null);
+    try {
+      const res = await axios.post(`${API_URL}/public/enquiry`, enquiryForm);
+      setEnquiryResult({
+        type: 'success',
+        text: res.data?.message || 'Thanks! Your enquiry has been received.'
+      });
+      setEnquiryForm({
+        name: '',
+        email: '',
+        phone: '',
+        topic: 'Cloud Security Demo',
+        message: '',
+        website: ''
+      });
+    } catch (err) {
+      const status = err.response?.status;
+      const detail = err.response?.data?.detail;
+      let friendly = 'Could not send your enquiry right now. Please try again or message us on WhatsApp.';
+      if (status === 429) {
+        friendly = (typeof detail === 'string' && !detail.toLowerCase().includes('rate limit exceeded'))
+          ? detail
+          : 'You have sent a few requests recently. Please wait a minute or chat with us on WhatsApp.';
+      } else if (status === 400 && typeof detail === 'string') {
+        friendly = detail;
+      } else if (!err.response) {
+        friendly = 'We could not reach the server right now. Please try again in a moment or chat on WhatsApp.';
+      }
+      setEnquiryResult({
+        type: 'error',
+        text: friendly
+      });
+    } finally {
+      setEnquirySending(false);
+    }
+  };
   const [selectedThreatCategory, setSelectedThreatCategory] = useState('All');
   const [activeView, setActiveView] = useState(getViewFromHash);
 
@@ -267,6 +319,7 @@ export default function LandingPage({ onLogin }) {
       const res = await axios.post(`${API_URL}/auth/login`, credentials);
       const data = res.data.data;
       localStorage.setItem('token', data.token);
+      if (data.refresh_token) localStorage.setItem('refresh_token', data.refresh_token);
       localStorage.setItem('user', JSON.stringify(data.user));
       onLogin(data.user, data.token);
     } catch (err) {
@@ -394,6 +447,9 @@ export default function LandingPage({ onLogin }) {
             <button type="button" onClick={() => scrollToSection('faq')}>
               FAQ
             </button>
+            <button type="button" onClick={() => scrollToSection('contact')}>
+              Contact
+            </button>
           </nav>
 
           <div className="lp-nav-actions">
@@ -439,6 +495,9 @@ export default function LandingPage({ onLogin }) {
             </button>
             <button type="button" onClick={() => scrollToSection('faq')}>
               FAQ
+            </button>
+            <button type="button" onClick={() => scrollToSection('contact')}>
+              Contact
             </button>
             <div className="lp-mobile-drawer-divider" />
             <button
@@ -506,12 +565,17 @@ export default function LandingPage({ onLogin }) {
             </button>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '14px', marginBottom: '6px' }}>
-            <img
-              src={multiCloudPillsUrl}
-              alt="Supports AWS, Google Cloud, and Microsoft Azure"
-              style={{ height: '28px', width: 'auto', opacity: 0.92 }}
-            />
+          <div className="lp-cloud-badges" aria-label="Supported cloud platforms">
+            {[
+              { name: 'Amazon Web Services', icon: awsIconUrl },
+              { name: 'Google Cloud Platform', icon: gcpIconUrl },
+              { name: 'Microsoft Azure', icon: azureIconUrl }
+            ].map((cloud) => (
+              <div key={cloud.name} className="lp-cloud-badge" tabIndex={0} aria-label={cloud.name}>
+                <img src={cloud.icon} alt={cloud.name} className="lp-cloud-badge-icon" />
+                <span className="lp-cloud-badge-pop">{cloud.name}</span>
+              </div>
+            ))}
           </div>
 
           {/* Floating Metrics Card */}
@@ -883,6 +947,158 @@ export default function LandingPage({ onLogin }) {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* Contact & Enquiry Section */}
+      <section id="contact" className="lp-section lp-section-muted">
+        <div className="lp-container lp-enquiry-grid">
+          <div className="lp-enquiry-copy">
+            <p className="lp-eyebrow">Questions or Demo</p>
+            <h2 className="lp-section-title">Have a question or want to see a live demo?</h2>
+            <p className="lp-section-sub">
+              Send us a quick message and we will reply to your email — or chat with us directly on WhatsApp.
+            </p>
+            <ul className="lp-enquiry-points">
+              <li><Check size={16} className="lp-check-ok" /><span>Instant demo access sent straight to your inbox</span></li>
+              <li><Check size={16} className="lp-check-ok" /><span>Simple read-only setup for AWS, Google Cloud, and Azure</span></li>
+              <li><Check size={16} className="lp-check-ok" /><span>Direct help from our team with zero pressure</span></li>
+            </ul>
+
+            <div style={{ marginTop: '22px' }}>
+              <a
+                href="https://wa.me/917276741762?text=Hi%2C%20I%27d%20like%20to%20know%20more%20about%20RAM%20Antivirus%20and%20request%20a%20demo."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="lp-whatsapp-btn"
+              >
+                <span>Chat on WhatsApp</span>
+                <ArrowRight size={15} />
+              </a>
+            </div>
+          </div>
+
+          <form className="lp-enquiry-card" onSubmit={handleEnquirySubmit}>
+            {/* Honeypot field hidden from real users */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={enquiryForm.website}
+              onChange={(e) => setEnquiryForm((f) => ({ ...f, website: e.target.value }))}
+              style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
+            />
+            <div className="lp-enquiry-tabs" role="tablist" aria-label="Enquiry type">
+              {[
+                { label: 'Request a Demo', value: 'Cloud Security Demo' },
+                { label: 'Ask a Question', value: 'General Question' }
+              ].map((tab) => {
+                const isActive = (tab.value === 'Cloud Security Demo' && enquiryForm.topic === 'Cloud Security Demo') ||
+                  (tab.value === 'General Question' && enquiryForm.topic !== 'Cloud Security Demo');
+                return (
+                  <button
+                    key={tab.label}
+                    type="button"
+                    className={`lp-enquiry-tab ${isActive ? 'is-active' : ''}`}
+                    onClick={() => setEnquiryForm((f) => ({ ...f, topic: tab.value }))}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="lp-enquiry-row">
+              <div className="lp-enquiry-field">
+                <label htmlFor="lp-enq-name">Your Name</label>
+                <input
+                  id="lp-enq-name"
+                  type="text"
+                  required
+                  value={enquiryForm.name}
+                  onChange={(e) => setEnquiryForm((f) => ({ ...f, name: e.target.value }))}
+                  placeholder="Alex Sharma"
+                />
+              </div>
+              <div className="lp-enquiry-field">
+                <label htmlFor="lp-enq-email">Email Address</label>
+                <input
+                  id="lp-enq-email"
+                  type="email"
+                  required
+                  value={enquiryForm.email}
+                  onChange={(e) => setEnquiryForm((f) => ({ ...f, email: e.target.value }))}
+                  placeholder="alex@company.com"
+                />
+              </div>
+            </div>
+
+            <div className="lp-enquiry-row">
+              <div className="lp-enquiry-field">
+                <label htmlFor="lp-enq-phone">Phone / WhatsApp (optional)</label>
+                <input
+                  id="lp-enq-phone"
+                  type="tel"
+                  value={enquiryForm.phone}
+                  onChange={(e) => setEnquiryForm((f) => ({ ...f, phone: e.target.value }))}
+                  placeholder="+91 98765 43210"
+                />
+              </div>
+              <div className="lp-enquiry-field">
+                <label htmlFor="lp-enq-topic">Topic</label>
+                <select
+                  id="lp-enq-topic"
+                  value={enquiryForm.topic}
+                  onChange={(e) => setEnquiryForm((f) => ({ ...f, topic: e.target.value }))}
+                >
+                  <option value="Cloud Security Demo">Request Live Demo</option>
+                  <option value="Connect AWS / GCP / Azure">Connect AWS / GCP / Azure</option>
+                  <option value="Compliance & Audit Setup">Compliance &amp; Audit Reports</option>
+                  <option value="Enterprise Pilot">Team / Business Pilot</option>
+                  <option value="General Question">General Question</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="lp-enquiry-field">
+              <label htmlFor="lp-enq-msg">Message (optional)</label>
+              <textarea
+                id="lp-enq-msg"
+                rows={3}
+                value={enquiryForm.message}
+                onChange={(e) => setEnquiryForm((f) => ({ ...f, message: e.target.value }))}
+                placeholder={
+                  enquiryForm.topic === 'Cloud Security Demo'
+                    ? 'Tell us what you would like to see in the demo (optional)...'
+                    : 'Ask anything about how RAM Antivirus works...'
+                }
+              />
+            </div>
+
+            {enquiryResult && (
+              <div className={`lp-enquiry-status ${enquiryResult.type === 'success' ? 'is-ok' : 'is-err'}`}>
+                {enquiryResult.text}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="lp-btn lp-btn-primary lp-btn-lg"
+              disabled={enquirySending}
+              style={{ width: '100%', justifyContent: 'center' }}
+            >
+              <span>
+                {enquirySending
+                  ? 'Sending...'
+                  : enquiryForm.topic === 'Cloud Security Demo'
+                    ? 'Request Demo & Get Access'
+                    : 'Send Enquiry'}
+              </span>
+              <ArrowRight size={16} />
+            </button>
+          </form>
         </div>
       </section>
 

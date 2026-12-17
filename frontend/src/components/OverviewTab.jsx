@@ -43,7 +43,7 @@ const ATTACK_CATEGORIES_CATALOG = [
 
 import { ErrorBoundary } from './SharedComponents';
 import WaveLoader from './ui/WaveLoader';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, RefreshCw, Calendar, ExternalLink, ShieldCheck, AlertTriangle, Layers, Cloud, Key, CheckCircle, ChevronRight, Zap, X, FileText, Check, Activity, PieChart, BarChart3, TrendingUp, ShieldAlert, Cpu } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 
@@ -102,6 +102,25 @@ const OverviewTab = ({
   const highCount = findings.filter(f => (f.severity || '').toLowerCase() === 'high').length;
   const mediumCount = findings.filter(f => (f.severity || '').toLowerCase() === 'medium').length;
   const lowCount = findings.filter(f => (f.severity || '').toLowerCase() === 'low').length;
+
+  const loadingMessages = [
+    'Fetching cloud security events and posture metrics...',
+    'Checking storage buckets and network access rules...',
+    'Reviewing account permissions and sign-in activity...',
+    'Preparing your cloud risk summary...'
+  ];
+  const [loadingMsgIndex, setLoadingMsgIndex] = useState(0);
+
+  useEffect(() => {
+    if (!findingsLoading) {
+      setLoadingMsgIndex(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setLoadingMsgIndex((prev) => (prev + 1) % loadingMessages.length);
+    }, 2200);
+    return () => clearInterval(timer);
+  }, [findingsLoading]);
 
   const provenanceStr = `${totalFindings} VERIFIED FINDINGS · CLOUD TELEMETRY STREAM`;
 
@@ -384,12 +403,32 @@ const OverviewTab = ({
     ? `${activeHoveredItem.label.toUpperCase()} (${activeHoveredItem.pct}%)`
     : (totalFindings === 0 ? 'NO THREATS' : (donutView === 'severity' ? 'TOTAL THREATS' : 'COVERAGE'));
 
+  // Error fallback if API fails and no cached findings exist
+  if (findingsError && !findingsLoading && (!findings || findings.length === 0)) {
+    return (
+      <div className="figma-card" style={{ padding: '24px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--danger-color)', fontWeight: 700, fontSize: '15px' }}>
+          <AlertTriangle size={18} />
+          <span>Unable to load cloud security overview</span>
+        </div>
+        <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+          {typeof findingsError === 'string' ? findingsError : 'Please check your connection or sign in again.'}
+        </p>
+        {onRefresh && (
+          <button type="button" className="figma-btn-primary" onClick={onRefresh} style={{ padding: '8px 16px', fontSize: '13px' }}>
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  }
+
   // Initial loading skeleton (placed after all hooks to satisfy Rules of Hooks)
   if (findingsLoading && (!findings || findings.length === 0)) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }} aria-busy="true" aria-label="Loading security overview">
         <div className="figma-card" style={{ padding: '14px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <WaveLoader size="sm" label="Fetching cloud security events and posture metrics..." />
+          <WaveLoader size="sm" label={loadingMessages[loadingMsgIndex]} />
           <div style={{ display: 'flex', gap: '10px' }}>
             <div className="skeleton-block" style={{ width: '68px', height: '16px' }} />
             <div className="skeleton-block" style={{ width: '68px', height: '16px' }} />
