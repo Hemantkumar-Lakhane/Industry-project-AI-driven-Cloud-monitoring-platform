@@ -1,12 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import axios from 'axios';
 import {
   Bell,
   Building2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Mail,
   Moon,
+  Send,
   ShieldCheck,
   Sun
 } from 'lucide-react';
+import { API_URL } from '../config';
 
 const SENSITIVITY_PRESETS = [
   {
@@ -44,13 +52,116 @@ const WorkspaceSettingsTab = ({ user, theme, onToggleTheme, showToast }) => {
     };
   });
 
-  const handleSave = () => {
+  const [notifyCfg, setNotifyCfg] = useState({
+    email_enabled: true,
+    email_to: user?.email || '',
+    smtp_from: '',
+    smtp_app_password: '',
+    has_smtp_password: false,
+    server_smtp_configured: false,
+    webhook_url: '',
+    telegram_bot_token: '',
+    has_telegram_token: false,
+    telegram_chat_id: ''
+  });
+  const [notifyChannel, setNotifyChannel] = useState('email');
+  const [savingNotify, setSavingNotify] = useState(false);
+  const [testingNotify, setTestingNotify] = useState(false);
+  const [testAlertStatus, setTestAlertStatus] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    axios.get(`${API_URL}/notifications/settings`)
+      .then((res) => {
+        if (!active || !res.data?.data) return;
+        const d = res.data.data;
+        setNotifyCfg((prev) => ({
+          ...prev,
+          email_enabled: d.email_enabled ?? true,
+          email_to: d.email_to || prev.email_to,
+          smtp_from: d.smtp_from || '',
+          has_smtp_password: Boolean(d.has_smtp_password),
+          server_smtp_configured: Boolean(d.server_smtp_configured),
+          webhook_url: d.webhook_url || '',
+          has_telegram_token: Boolean(d.has_telegram_token),
+          telegram_chat_id: d.telegram_chat_id || ''
+        }));
+      })
+      .catch(() => {
+        // Keep local defaults if settings endpoint is unavailable
+      });
+    return () => { active = false; };
+  }, []);
+
+  const saveBackendNotifications = async () => {
+    await axios.post(`${API_URL}/notifications/settings`, {
+      email_enabled: prefs.emailAlerts,
+      email_to: notifyCfg.email_to || prefs.alertEmail,
+      smtp_from: notifyCfg.smtp_from,
+      smtp_app_password: notifyCfg.smtp_app_password || undefined,
+      webhook_url: notifyCfg.webhook_url,
+      telegram_bot_token: notifyCfg.telegram_bot_token || undefined,
+      telegram_chat_id: notifyCfg.telegram_chat_id
+    });
+  };
+
+  const handleSave = async () => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(prefs));
+      localStorage.setItem(storageKey, JSON.stringify({
+        ...prefs,
+        alertEmail: notifyCfg.email_to || prefs.alertEmail
+      }));
     } catch {
       // ignore storage write error
     }
-    if (showToast) showToast('Workspace preferences saved.', 'success');
+    setSavingNotify(true);
+    try {
+      await saveBackendNotifications();
+      if (showToast) showToast('Workspace preferences & alert channels saved.', 'success');
+    } catch (err) {
+      if (showToast) {
+        const msg = err.response?.data?.detail || 'Saved locally (admin access required for workspace-wide alerts).';
+        showToast(msg, 'info');
+      }
+    } finally {
+      setSavingNotify(false);
+    }
+  };
+
+  const handleSendTestAlert = async () => {
+    setTestingNotify(true);
+    setTestAlertStatus(null);
+    try {
+      await saveBackendNotifications();
+      const res = await axios.post(`${API_URL}/alerts/test`, {
+        recipient: notifyCfg.email_to || prefs.alertEmail
+      });
+      const d = res.data?.data || {};
+      const sentChannels = [];
+      if (d.email?.sent) sentChannels.push(`Email (${d.email.recipient})`);
+      if (d.webhook?.sent) sentChannels.push('Discord/Slack Webhook');
+      if (d.telegram?.sent) sentChannels.push('Telegram');
+
+      if (sentChannels.length > 0) {
+        setTestAlertStatus({
+          type: 'success',
+          text: `Test alert delivered via: ${sentChannels.join(', ')}.`
+        });
+        if (showToast) showToast('Test alert delivered!', 'success');
+      } else {
+        setTestAlertStatus({
+          type: 'warning',
+          text: d.email?.reason || 'No delivery channel configured yet. Add a Gmail App Password or a free Discord/Slack webhook URL.'
+        });
+      }
+    } catch (err) {
+      setTestAlertStatus({
+        type: 'warning',
+        text: err.response?.data?.detail || err.message || 'Could not send test alert.'
+      });
+    } finally {
+      setTestingNotify(false);
+    }
   };
 
   return (
@@ -191,26 +302,195 @@ const WorkspaceSettingsTab = ({ user, theme, onToggleTheme, showToast }) => {
             </label>
 
             {prefs.emailAlerts && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label htmlFor="ws-alert-email" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Alert recipient email
-                </label>
-                <input
-                  id="ws-alert-email"
-                  type="email"
-                  value={prefs.alertEmail}
-                  onChange={(e) => setPrefs((p) => ({ ...p, alertEmail: e.target.value }))}
-                  placeholder="you@company.com"
-                  style={{
-                    minHeight: '38px',
-                    padding: '0 12px',
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* Clean Channel Tabs */}
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '4px',
+                  padding: '4px',
+                  borderRadius: '9px',
+                  backgroundColor: 'var(--surface-muted)'
+                }}>
+                  {[
+                    { id: 'email', label: 'Email', active: Boolean(notifyCfg.email_to) },
+                    { id: 'chat', label: 'Discord / Slack', active: Boolean(notifyCfg.webhook_url) },
+                    { id: 'telegram', label: 'Telegram', active: Boolean(notifyCfg.has_telegram_token && notifyCfg.telegram_chat_id) }
+                  ].map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => setNotifyChannel(ch.id)}
+                      style={{
+                        padding: '7px 6px',
+                        borderRadius: '6px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '5px',
+                        backgroundColor: notifyChannel === ch.id ? 'var(--surface-card)' : 'transparent',
+                        color: notifyChannel === ch.id ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        boxShadow: notifyChannel === ch.id ? '0 1px 3px rgba(0,0,0,0.08)' : 'none'
+                      }}
+                    >
+                      <span>{ch.label}</span>
+                      {ch.active && (
+                        <span style={{ width: '6px', height: '6px', borderRadius: '999px', backgroundColor: 'var(--success-color)' }} />
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 1. Email Tab (User only enters their email — sender is handled by platform server) */}
+                {notifyChannel === 'email' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label htmlFor="ws-alert-email" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Alert recipient email
+                    </label>
+                    <input
+                      id="ws-alert-email"
+                      type="email"
+                      name="alert-recipient-email"
+                      autoComplete="off"
+                      value={notifyCfg.email_to}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setNotifyCfg((c) => ({ ...c, email_to: val }));
+                        setPrefs((p) => ({ ...p, alertEmail: val }));
+                      }}
+                      placeholder="you@company.com"
+                      style={{
+                        minHeight: '38px',
+                        padding: '0 12px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-strong)',
+                        backgroundColor: 'var(--surface-card)',
+                        color: 'var(--text-primary)',
+                        fontSize: '13.5px'
+                      }}
+                    />
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45 }}>
+                      Critical security alerts and remediation updates will be sent directly to this inbox.
+                    </span>
+                  </div>
+                )}
+
+                {/* 2. Discord / Slack Tab */}
+                {notifyChannel === 'chat' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <label htmlFor="ws-webhook-url" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      Channel Webhook Link
+                    </label>
+                    <input
+                      id="ws-webhook-url"
+                      type="url"
+                      name="chat-webhook-url"
+                      autoComplete="off"
+                      value={notifyCfg.webhook_url}
+                      onChange={(e) => setNotifyCfg((c) => ({ ...c, webhook_url: e.target.value }))}
+                      placeholder="https://discord.com/api/webhooks/..."
+                      style={{
+                        minHeight: '38px',
+                        padding: '0 12px',
+                        borderRadius: '8px',
+                        border: '1px solid var(--border-strong)',
+                        backgroundColor: 'var(--surface-card)',
+                        color: 'var(--text-primary)',
+                        fontSize: '13px'
+                      }}
+                    />
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45 }}>
+                      Paste a Discord or Slack webhook link to receive instant alerts on your phone and desktop.
+                    </span>
+                  </div>
+                )}
+
+                {/* 3. Telegram Tab */}
+                {notifyChannel === 'telegram' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      <label htmlFor="ws-tg-token" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        Telegram Bot Token
+                      </label>
+                      <input
+                        id="ws-tg-token"
+                        type="password"
+                        name="telegram-bot-token"
+                        autoComplete="new-password"
+                        value={notifyCfg.telegram_bot_token}
+                        onChange={(e) => setNotifyCfg((c) => ({ ...c, telegram_bot_token: e.target.value }))}
+                        placeholder={notifyCfg.has_telegram_token ? 'Saved — paste new to update' : 'Paste token from @BotFather'}
+                        style={{
+                          minHeight: '38px',
+                          padding: '0 12px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-strong)',
+                          backgroundColor: 'var(--surface-card)',
+                          color: 'var(--text-primary)',
+                          fontSize: '13px'
+                        }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      <label htmlFor="ws-tg-chat-id" style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                        Your Chat ID
+                      </label>
+                      <input
+                        id="ws-tg-chat-id"
+                        type="text"
+                        name="telegram-chat-id"
+                        autoComplete="off"
+                        value={notifyCfg.telegram_chat_id}
+                        onChange={(e) => setNotifyCfg((c) => ({ ...c, telegram_chat_id: e.target.value }))}
+                        placeholder="e.g. 987654321"
+                        style={{
+                          minHeight: '38px',
+                          padding: '0 12px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-strong)',
+                          backgroundColor: 'var(--surface-card)',
+                          color: 'var(--text-primary)',
+                          fontSize: '13px'
+                        }}
+                      />
+                    </div>
+                    <span style={{ fontSize: '11.5px', color: 'var(--text-tertiary)', lineHeight: 1.45 }}>
+                      Message @BotFather to create a bot and @userinfobot to get your Chat ID.
+                    </span>
+                  </div>
+                )}
+
+                {testAlertStatus && (
+                  <div style={{
+                    padding: '9px 12px',
                     borderRadius: '8px',
-                    border: '1px solid var(--border-strong)',
-                    backgroundColor: 'var(--surface-card)',
-                    color: 'var(--text-primary)',
-                    fontSize: '13.5px'
-                  }}
-                />
+                    fontSize: '12px',
+                    lineHeight: 1.45,
+                    backgroundColor: testAlertStatus.type === 'success' ? 'rgba(46, 160, 67, 0.1)' : 'rgba(234, 179, 8, 0.1)',
+                    border: `1px solid ${testAlertStatus.type === 'success' ? 'rgba(46, 160, 67, 0.3)' : 'rgba(234, 179, 8, 0.3)'}`,
+                    color: 'var(--text-primary)'
+                  }}>
+                    {testAlertStatus.text}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '2px' }}>
+                  <button
+                    type="button"
+                    className="figma-btn-secondary"
+                    onClick={handleSendTestAlert}
+                    disabled={testingNotify}
+                    style={{ fontSize: '12.5px', padding: '7px 14px', gap: '6px' }}
+                  >
+                    <Send size={13} />
+                    {testingNotify ? 'Sending...' : 'Send Test Alert'}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -280,9 +560,10 @@ const WorkspaceSettingsTab = ({ user, theme, onToggleTheme, showToast }) => {
           type="button"
           className="figma-btn-primary"
           onClick={handleSave}
+          disabled={savingNotify}
           style={{ padding: '9px 20px', fontSize: '13.5px', fontWeight: 600 }}
         >
-          Save preferences
+          {savingNotify ? 'Saving...' : 'Save preferences'}
         </button>
       </div>
     </div>

@@ -5,6 +5,8 @@ Handles organizations, multi-tenant users, cloud account connections, findings, 
 import sqlite3
 import os
 import json
+import hashlib
+import base64
 from datetime import datetime, timezone, timedelta
 from typing import Optional, List, Dict, Any
 
@@ -16,6 +18,36 @@ DATABASE_URL = os.environ.get("DATABASE_URL")
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "security.db")
 
 _PG_POOL = None
+_ENC_PREFIX = "enc:v1:"
+
+
+def _get_fernet():
+    from cryptography.fernet import Fernet
+    raw_secret = os.environ.get("ENCRYPTION_KEY") or os.environ.get("JWT_SECRET") or "ram-antivirus-default-dev-key"
+    key_bytes = base64.urlsafe_b64encode(hashlib.sha256(raw_secret.encode("utf-8")).digest())
+    return Fernet(key_bytes)
+
+
+def _encrypt_secret(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return value
+    s = str(value)
+    if s.startswith(_ENC_PREFIX):
+        return s
+    token = _get_fernet().encrypt(s.encode("utf-8")).decode("utf-8")
+    return f"{_ENC_PREFIX}{token}"
+
+
+def _decrypt_secret(value: Optional[str]) -> Optional[str]:
+    if not value:
+        return value
+    s = str(value)
+    if not s.startswith(_ENC_PREFIX):
+        return s
+    try:
+        return _get_fernet().decrypt(s[len(_ENC_PREFIX):].encode("utf-8")).decode("utf-8")
+    except Exception:
+        return s
 
 
 class PGCursorWrapper:
@@ -263,6 +295,18 @@ def init_db():
             cspm_score REAL,
             ciem_score REAL,
             level TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS notification_settings (
+            org_id TEXT PRIMARY KEY,
+            email_enabled INTEGER DEFAULT 1,
+            email_to TEXT,
+            smtp_from TEXT,
+            smtp_app_password TEXT,
+            webhook_url TEXT,
+            telegram_bot_token TEXT,
+            telegram_chat_id TEXT,
+            updated_at TEXT
         );
 
         CREATE TABLE IF NOT EXISTS cspm_history (
@@ -1183,7 +1227,7 @@ def save_tenant_cloud_connection(
             connected_at = excluded.connected_at
     """, (
         org_id, provider, account_id, auth_mode, region,
-        access_key_id, secret_access_key, role_arn, external_id,
+        access_key_id, _encrypt_secret(secret_access_key), role_arn, external_id,
         status, latency_ms, now, now
     ))
     conn.commit()
@@ -1212,7 +1256,10 @@ def get_tenant_cloud_connection(org_id: str, provider: str = "aws") -> Optional[
     conn.close()
     if not row:
         return None
-    return dict(row)
+    res = dict(row)
+    if res.get("secret_access_key"):
+        res["secret_access_key"] = _decrypt_secret(res["secret_access_key"])
+    return res
 
 
 def delete_tenant_cloud_connection(org_id: str, provider: str = "aws") -> bool:
@@ -1485,6 +1532,105 @@ def get_user_tokens_revoked_at_ms(user_id: str) -> int:
         return int(dict(row).get("tokens_revoked_at_ms") or 0)
     except Exception:
         return 0
+    finally:
+        conn.close()
+
+
+# ── Notification Settings (Gmail SMTP, Discord/Slack Webhook, Telegram) ───────
+
+def _ensure_notification_table(conn):
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS notification_settings (
+                org_id TEXT PRIMARY KEY,
+                email_enabled INTEGER DEFAULT 1,
+                email_to TEXT,
+                smtp_from TEXT,
+                smtp_app_password TEXT,
+                webhook_url TEXT,
+                telegram_bot_token TEXT,
+                telegram_chat_id TEXT,
+                updated_at TEXT
+            )
+        """)
+    except Exception:
+        pass
+
+
+def save_notification_settings(org_id: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Save or update free notification channel settings for an organization."""
+    if not org_id:
+        org_id = "org_default"
+    conn = get_conn()
+    try:
+        _ensure_notification_table(conn)
+        existing = get_notification_settings(org_id) or {}
+        email_enabled = 1 if cfg.get("email_enabled", True) else 0
+        email_to = str(cfg.get("email_to", existing.get("email_to", "")) or "").strip()
+        smtp_from = str(cfg.get("smtp_from", existing.get("smtp_from", "")) or "").strip()
+        raw_pass = cfg.get("smtp_app_password")
+        smtp_app_password = str(raw_pass).strip() if raw_pass not in (None, "", "••••••••••••") else str(existing.get("smtp_app_password", "") or "")
+        webhook_url = str(cfg.get("webhook_url", existing.get("webhook_url", "")) or "").strip()
+        raw_tg_token = cfg.get("telegram_bot_token")
+        telegram_bot_token = str(raw_tg_token).strip() if raw_tg_token not in (None, "", "••••••••••••") else str(existing.get("telegram_bot_token", "") or "")
+        telegram_chat_id = str(cfg.get("telegram_chat_id", existing.get("telegram_chat_id", "")) or "").strip()
+        now = datetime.now(timezone.utc).isoformat()
+
+        conn.execute("""
+            INSERT INTO notification_settings (
+                org_id, email_enabled, email_to, smtp_from, smtp_app_password,
+                webhook_url, telegram_bot_token, telegram_chat_id, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(org_id) DO UPDATE SET
+                email_enabled = excluded.email_enabled,
+                email_to = excluded.email_to,
+                smtp_from = excluded.smtp_from,
+                smtp_app_password = excluded.smtp_app_password,
+                webhook_url = excluded.webhook_url,
+                telegram_bot_token = excluded.telegram_bot_token,
+                telegram_chat_id = excluded.telegram_chat_id,
+                updated_at = excluded.updated_at
+        """, (
+            org_id, email_enabled, email_to, smtp_from, _encrypt_secret(smtp_app_password),
+            webhook_url, _encrypt_secret(telegram_bot_token), telegram_chat_id, now
+        ))
+        conn.commit()
+        return {
+            "org_id": org_id,
+            "email_enabled": bool(email_enabled),
+            "email_to": email_to,
+            "smtp_from": smtp_from,
+            "has_smtp_password": bool(smtp_app_password),
+            "webhook_url": webhook_url,
+            "has_telegram_token": bool(telegram_bot_token),
+            "telegram_chat_id": telegram_chat_id,
+            "updated_at": now
+        }
+    finally:
+        conn.close()
+
+
+def get_notification_settings(org_id: str) -> Optional[Dict[str, Any]]:
+    """Retrieve stored notification channel settings for an organization."""
+    if not org_id:
+        org_id = "org_default"
+    conn = get_conn()
+    try:
+        _ensure_notification_table(conn)
+        row = conn.execute(
+            "SELECT * FROM notification_settings WHERE org_id = ?",
+            (org_id,)
+        ).fetchone()
+        if not row:
+            return None
+        res = dict(row)
+        if res.get("smtp_app_password"):
+            res["smtp_app_password"] = _decrypt_secret(res["smtp_app_password"])
+        if res.get("telegram_bot_token"):
+            res["telegram_bot_token"] = _decrypt_secret(res["telegram_bot_token"])
+        return res
+    except Exception:
+        return None
     finally:
         conn.close()
 

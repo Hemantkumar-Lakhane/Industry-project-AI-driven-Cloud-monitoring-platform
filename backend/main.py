@@ -78,7 +78,8 @@ from engines.db import (
     log_platform_audit, get_platform_audit_logs_db,
     get_all_organizations_db, create_organization_db,
     update_organization_status_db, get_fleet_overview_db,
-    revoke_user_sessions_db
+    revoke_user_sessions_db,
+    save_notification_settings, get_notification_settings
 )
 from engines.asset_engine import discover_assets, get_asset_inventory, check_connectors
 from engines.vulnerability_engine import (
@@ -86,7 +87,7 @@ from engines.vulnerability_engine import (
     sync_nvd_advisories, get_nvd_connector_status
 )
 from engines.correlation_engine import correlate_findings, get_correlated_incidents
-from engines.alert_engine import send_alert_email
+from engines.alert_engine import send_alert_email, dispatch_notification
 from schemas.event import NormalizedEvent, normalize_event
 from schemas.finding import SecurityFinding
 from schemas.incident import SecurityIncident
@@ -3810,13 +3811,106 @@ Trigger and dispatch a test security alert email to verify SMTP configuration an
         403: {"description": "Forbidden (requires admin role with users:manage)", "content": {"application/json": {"example": {"detail": "Insufficient permissions. Required: 'users:manage'"}}}}
     }
 )
+def _is_allowed_org_recipient(email: str, user: Dict[str, Any], org_id: Optional[str]) -> bool:
+    """Prevent email relay abuse by restricting alert recipients to registered workspace users."""
+    target = str(email or "").strip().lower()
+    if not target:
+        return True
+    if user and str(user.get("email") or "").strip().lower() == target:
+        return True
+    if not org_id:
+        return False
+    try:
+        from engines.db import get_conn
+        conn = get_conn()
+        try:
+            row = conn.execute(
+                "SELECT 1 FROM users WHERE org_id = ? AND LOWER(email) = ? AND is_active = 1",
+                (org_id, target)
+            ).fetchone()
+            return bool(row)
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
 def test_alert(
+    payload: Optional[Dict[str, Any]] = Body(default=None),
     authorization: Optional[str] = Header(None, description="Admin Bearer token"),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
 ):
-    _require_permission(authorization, "users:manage", credentials)
-    result = send_alert_email("Test Alert", "This is a test alert from Ram Antivirus Cloud Security Platform.")
+    user = _require_permission(authorization, "users:manage", credentials)
+    org_id = user.get("org_id") if user else None
+    if org_id == "org_demo":
+        return {
+            "status": "success",
+            "data": {
+                "sent": False,
+                "email": {"sent": False, "reason": "Live email alerts are disabled in Demo Mode. Sign in with your workspace account to test real delivery."}
+            }
+        }
+    recipient = str((payload or {}).get("recipient") or user.get("email") or "").strip()
+    if recipient and not _is_allowed_org_recipient(recipient, user, org_id):
+        raise HTTPException(status_code=403, detail="Alert recipient email must belong to an active user in your workspace.")
+    result = dispatch_notification(
+        subject="Test Security Alert",
+        body="This is a live test alert from RAM Antivirus Cloud Security Platform.",
+        severity="high",
+        org_id=org_id,
+        recipient=recipient,
+        is_test=True,
+    )
     return {"status": "success", "data": result}
+
+
+@app.get(
+    "/api/notifications/settings",
+    tags=["Threat Alerts & Notifications"],
+    summary="Get Notification Channel Settings",
+    description="Retrieve configured free notification channels (Gmail SMTP, Discord/Slack Webhook, Telegram) for the current workspace."
+)
+def api_get_notification_settings(
+    authorization: Optional[str] = Header(None, description="Bearer token"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
+):
+    user = _extract_user(authorization, credentials)
+    org_id = user.get("org_id") if user else "org_default"
+    cfg = get_notification_settings(org_id) or {}
+    return {
+        "status": "success",
+        "data": {
+            "email_enabled": bool(cfg.get("email_enabled", 1)),
+            "email_to": cfg.get("email_to") or (user.get("email") if user else "") or "",
+            "smtp_from": cfg.get("smtp_from") or "",
+            "has_smtp_password": bool(cfg.get("smtp_app_password")),
+            "server_smtp_configured": bool(os.environ.get("ALERT_EMAIL_FROM") and os.environ.get("ALERT_EMAIL_PASS")),
+            "webhook_url": cfg.get("webhook_url") or "",
+            "has_telegram_token": bool(cfg.get("telegram_bot_token")),
+            "telegram_chat_id": cfg.get("telegram_chat_id") or "",
+            "updated_at": cfg.get("updated_at"),
+        }
+    }
+
+
+@app.post(
+    "/api/notifications/settings",
+    tags=["Threat Alerts & Notifications"],
+    summary="Save Notification Channel Settings",
+    description="Persist Gmail SMTP, Discord/Slack Webhook, and Telegram Bot alert settings for the current workspace."
+)
+def api_save_notification_settings(
+    payload: Dict[str, Any] = Body(...),
+    authorization: Optional[str] = Header(None, description="Bearer token"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
+):
+    user = _require_permission(authorization, "users:manage", credentials)
+    org_id = user.get("org_id") if user else "org_default"
+    email_to = str(payload.get("email_to") or "").strip()
+    if email_to and not _is_allowed_org_recipient(email_to, user, org_id):
+        raise HTTPException(status_code=403, detail="Alert recipient email must belong to an active user in your workspace.")
+    saved = save_notification_settings(org_id, payload)
+    return {"status": "success", "data": saved}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
