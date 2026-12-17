@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import axios from 'axios';
 import {
   ArrowRight,
@@ -41,7 +41,7 @@ import badgeGdpr from '../assets/compliance/gdpr-hipaa.svg';
 import relReadOnlyIam from '../assets/reliability/read-only-iam.svg';
 import relZeroImpactApi from '../assets/reliability/zero-impact-api.svg';
 import relSlaHealth from '../assets/reliability/sla-health.svg';
-import LoginPage from './LoginPage';
+const LoginPage = lazy(() => import('./LoginPage'));
 import ThreatsPage, { THREATS, THREAT_CATEGORIES } from './ThreatsPage';
 import { API_URL } from '../config';
 import './LandingPage.css';
@@ -344,12 +344,14 @@ export default function LandingPage({ onLogin }) {
 
   if (activeView === 'login' || activeView === 'signup') {
     return (
-      <LoginPage
-        initialMode={activeView === 'signup' ? 'register' : 'login'}
-        onModeChange={(nextMode) => navigateToAuth(nextMode)}
-        onBack={() => navigateToHome()}
-        onLogin={onLogin}
-      />
+      <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569' }}>Loading sign-in...</div>}>
+        <LoginPage
+          initialMode={activeView === 'signup' ? 'register' : 'login'}
+          onModeChange={(nextMode) => navigateToAuth(nextMode)}
+          onBack={() => navigateToHome()}
+          onLogin={onLogin}
+        />
+      </Suspense>
     );
   }
 
@@ -511,6 +513,7 @@ export default function LandingPage({ onLogin }) {
         )}
       </header>
 
+      <main>
       {activeView === 'threats' ? (
         <ThreatsPage
           onBack={() => navigateToHome()}
@@ -1116,6 +1119,7 @@ export default function LandingPage({ onLogin }) {
       {/* Footer */}
         </>
       )}
+      </main>
 
       <footer className="lp-footer">
         <div className="lp-container lp-footer-grid">

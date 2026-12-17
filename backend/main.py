@@ -2557,11 +2557,12 @@ def get_incident_stats(
         user = _require_permission(authorization, "incidents:read", credentials)
         org_id = user.get("org_id") if user else None
 
-        from engines.cloud_connector import probe_cloud_connectivity
-        probe = probe_cloud_connectivity(org_id=org_id)
+        from engines.cloud_connector import probe_all_cloud_providers
+        providers = probe_all_cloud_providers(org_id=org_id)
+        any_connected = any(p.get("status") == "CONNECTED" for p in providers.values())
 
         incidents = get_incidents_db(limit=200, org_id=org_id)
-        if not incidents:
+        if not incidents and org_id in ("org_demo", "org_master_admin"):
             try:
                 sess = session_manager.get_session()
                 if sess and getattr(sess, "incidents", None):
@@ -2569,7 +2570,7 @@ def get_incident_stats(
             except Exception:
                 pass
 
-        if not incidents and probe.get("status") != "CONNECTED":
+        if not incidents and not any_connected:
             return {
                 "status": "success",
                 "data": {

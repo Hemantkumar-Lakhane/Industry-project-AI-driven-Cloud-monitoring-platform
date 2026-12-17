@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import axios from 'axios';
 import {
   Shield,
@@ -28,17 +28,17 @@ import {
   X
 } from 'lucide-react';
 import logoUrl from './assets/landing/logo.webp';
-import LoginPage from './components/LoginPage';
 import LandingPage from './components/LandingPage';
-import OverviewTab from './components/OverviewTab';
-import AlertsIncidentsTab from './components/AlertsIncidentsTab';
-import RiskScoreTab from './components/RiskScoreTab';
-import ComplianceTab from './components/ComplianceTab';
-import RemediationTab from './components/RemediationTab';
-import UserManagementTab from './components/UserManagementTab';
-import DataSourcesTab from './components/DataSourcesTab';
-import WorkspaceSettingsTab from './components/WorkspaceSettingsTab';
-import SuperAdminConsole from './components/SuperAdminConsole';
+const OverviewTab = lazy(() => import('./components/OverviewTab'));
+const AlertsIncidentsTab = lazy(() => import('./components/AlertsIncidentsTab'));
+const RiskScoreTab = lazy(() => import('./components/RiskScoreTab'));
+const ComplianceTab = lazy(() => import('./components/ComplianceTab'));
+const RemediationTab = lazy(() => import('./components/RemediationTab'));
+const UserManagementTab = lazy(() => import('./components/UserManagementTab'));
+const DataSourcesTab = lazy(() => import('./components/DataSourcesTab'));
+const WorkspaceSettingsTab = lazy(() => import('./components/WorkspaceSettingsTab'));
+const SuperAdminConsole = lazy(() => import('./components/SuperAdminConsole'));
+import OnboardingTour from './components/ui/OnboardingTour';
 import { Toast, ErrorBoundary } from './components/SharedComponents';
 import { API_URL, WS_URL, WS_SUPPORTED } from './config';
 import './index.css';
@@ -129,6 +129,7 @@ const App = () => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
+  const [tourDismissed, setTourDismissed] = useState(false);
   const [showLanding, setShowLanding] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -659,17 +660,19 @@ const App = () => {
   if (user?.role === 'super_admin') {
     return (
       <div className={theme === 'dark' ? 'theme-dark' : ''}>
-        <SuperAdminConsole
-          user={user}
-          onLogout={handleLogout}
-          showToast={showToast}
-          theme={theme}
-          onToggleTheme={() => {
-            const next = theme === 'dark' ? 'light' : 'dark';
-            setTheme(next);
-            localStorage.setItem('theme', next);
-          }}
-        />
+        <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>Loading console...</div>}>
+          <SuperAdminConsole
+            user={user}
+            onLogout={handleLogout}
+            showToast={showToast}
+            theme={theme}
+            onToggleTheme={() => {
+              const next = theme === 'dark' ? 'light' : 'dark';
+              setTheme(next);
+              localStorage.setItem('theme', next);
+            }}
+          />
+        </Suspense>
         {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       </div>
     );
@@ -708,6 +711,7 @@ const App = () => {
             return (
               <button
                 key={tab.id}
+                data-tour-id={`nav-${tab.id}`}
                 className={`figma-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.id);
@@ -729,6 +733,7 @@ const App = () => {
             return (
               <button
                 key={tab.id}
+                data-tour-id={`nav-${tab.id}`}
                 className={`figma-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
                   setActiveTab(tab.id);
@@ -962,6 +967,7 @@ const App = () => {
 
           {/* PAGE ROUTING (ALL 10 FIGMA MODULES) */}
           <ErrorBoundary key={activeTab}>
+          <Suspense fallback={<div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '14px' }}>Loading view...</div>}>
           {activeTab === 'overview' && (
             <OverviewTab
               data={data}
@@ -1012,7 +1018,7 @@ const App = () => {
             />
           )}
 
-          {activeTab === 'compliance' && <ComplianceTab showToast={showToast} />}
+          {activeTab === 'compliance' && <ComplianceTab showToast={showToast} onNavigateTab={setActiveTab} />}
 
           {activeTab === 'remediation' && (
             <RemediationTab
@@ -1044,11 +1050,31 @@ const App = () => {
               showToast={showToast}
             />
           )}
+          </Suspense>
           </ErrorBoundary>
         </main>
       </div>
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      <OnboardingTour
+        active={Boolean(
+          user &&
+          user.org_id !== 'org_demo' &&
+          !tourDismissed &&
+          localStorage.getItem(`ram_tour_done_${user.username || 'default'}`) !== 'true' &&
+          data?.cloudProbe?.status &&
+          data.cloudProbe.status !== 'CONNECTED'
+        )}
+        onClose={() => {
+          setTourDismissed(true);
+          localStorage.setItem(`ram_tour_done_${user?.username || 'default'}`, 'true');
+        }}
+        onNavigateTab={(tabId) => {
+          setActiveTab(tabId);
+          setMobileMenuOpen(false);
+        }}
+      />
     </div>
   );
 };

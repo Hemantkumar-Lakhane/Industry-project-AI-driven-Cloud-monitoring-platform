@@ -47,8 +47,9 @@ const CHECK_CATEGORIES = [
   }
 ];
 
-const ComplianceTab = ({ showToast }) => {
+const ComplianceTab = ({ showToast, onNavigateTab }) => {
   const [dashboardData, setDashboardData] = useState(null);
+  const [isCloudConnected, setIsCloudConnected] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showStandards, setShowStandards] = useState(false);
@@ -57,8 +58,17 @@ const ComplianceTab = ({ showToast }) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await axios.get(`${API_URL}/compliance/dashboard`);
-      setDashboardData(res.data?.data || null);
+      const [compRes, cloudRes] = await Promise.all([
+        axios.get(`${API_URL}/compliance/dashboard`),
+        axios.get(`${API_URL}/cloud/status`).catch(() => ({ data: {} }))
+      ]);
+      setDashboardData(compRes.data?.data || null);
+      const providers = cloudRes.data?.providers;
+      const probe = cloudRes.data?.probe;
+      const anyConnected = providers
+        ? Object.values(providers).some((p) => p?.status === 'CONNECTED')
+        : probe?.status === 'CONNECTED';
+      setIsCloudConnected(Boolean(anyConnected));
     } catch (err) {
       const msg = err.response?.data?.detail || err.message || 'Failed to load security checks';
       setError(msg);
@@ -153,29 +163,51 @@ const ComplianceTab = ({ showToast }) => {
               width: '42px',
               height: '42px',
               borderRadius: '10px',
-              backgroundColor: passedCount === checklist.length ? 'var(--success-bg)' : 'var(--sev-high-bg)',
-              color: passedCount === checklist.length ? 'var(--success-color)' : 'var(--sev-high)',
+              backgroundColor: !isCloudConnected
+                ? 'var(--accent-orange-subtle)'
+                : passedCount === checklist.length
+                  ? 'var(--success-bg)'
+                  : 'var(--sev-high-bg)',
+              color: !isCloudConnected
+                ? 'var(--accent-orange)'
+                : passedCount === checklist.length
+                  ? 'var(--success-color)'
+                  : 'var(--sev-high)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0
             }}
           >
-            {passedCount === checklist.length ? <ShieldCheck size={22} /> : <AlertTriangle size={22} />}
+            {!isCloudConnected || passedCount === checklist.length ? <ShieldCheck size={22} /> : <AlertTriangle size={22} />}
           </div>
           <div>
             <div style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {passedCount === checklist.length
-                ? 'All 4 Cloud Safety Checks Passing'
-                : `${checklist.length - passedCount} Area${checklist.length - passedCount > 1 ? 's' : ''} Need Attention`}
+              {!isCloudConnected
+                ? 'Connect a Cloud Account to Run Safety Checks'
+                : passedCount === checklist.length
+                  ? 'All 4 Cloud Safety Checks Passing'
+                  : `${checklist.length - passedCount} Area${checklist.length - passedCount > 1 ? 's' : ''} Need Attention`}
             </div>
             <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-              {scorePct}% healthy &middot; {passedCount} of {checklist.length} core checks passing
+              {!isCloudConnected
+                ? 'No cloud environment is connected yet. Link AWS, Google Cloud, or Azure to evaluate these checks.'
+                : `${scorePct}% healthy · ${passedCount} of ${checklist.length} core checks passing`}
             </div>
           </div>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {!isCloudConnected && onNavigateTab && (
+            <button
+              type="button"
+              className="figma-btn-primary"
+              onClick={() => onNavigateTab('datasources')}
+              style={{ fontSize: '12.5px', padding: '8px 14px' }}
+            >
+              Connect Cloud Account
+            </button>
+          )}
           <button
             type="button"
             className="figma-btn-secondary"
@@ -253,7 +285,23 @@ const ComplianceTab = ({ showToast }) => {
                   </h3>
                 </div>
 
-                {item.passed ? (
+                {!isCloudConnected ? (
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      padding: '3px 9px',
+                      borderRadius: '999px',
+                      backgroundColor: 'var(--surface-muted)',
+                      color: 'var(--text-secondary)'
+                    }}
+                  >
+                    Not Checked
+                  </span>
+                ) : item.passed ? (
                   <span
                     style={{
                       display: 'inline-flex',

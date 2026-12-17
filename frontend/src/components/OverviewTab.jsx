@@ -460,8 +460,122 @@ const OverviewTab = ({
     );
   }
 
+  const isUnconnectedWorkspace =
+    data?.cloudProbe?.status !== 'CONNECTED' &&
+    totalFindings === 0 &&
+    (data?.events?.length || 0) === 0;
+
   return (
     <div>
+      {/* Guided Initial Onboarding Banner when no cloud account is connected yet */}
+      {isUnconnectedWorkspace && (
+        <div
+          className="figma-card"
+          style={{
+            padding: '22px 24px',
+            marginBottom: '20px',
+            border: '1px solid var(--border-strong)',
+            background: 'var(--surface-card)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px', marginBottom: '18px' }}>
+            <div>
+              <div style={{ fontSize: '11.5px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--accent-orange)', marginBottom: '6px' }}>
+                Getting Started · 3 Quick Steps
+              </div>
+              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Connect your cloud account to start live monitoring
+              </h3>
+              <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)', maxWidth: '640px', lineHeight: 1.5 }}>
+                Your workspace is clean and ready. Link AWS, Google Cloud, or Microsoft Azure with read-only access to see live security findings, risk scores, and alerts.
+              </p>
+            </div>
+            {onNavigateTab && (
+              <button
+                type="button"
+                className="figma-btn-primary"
+                onClick={() => onNavigateTab('datasources')}
+                style={{ padding: '9px 18px', fontSize: '13.5px', fontWeight: 600, gap: '6px' }}
+              >
+                <span>Connect Cloud Account</span>
+                <ArrowRight size={15} />
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+            <button
+              type="button"
+              onClick={() => onNavigateTab && onNavigateTab('datasources')}
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '10px',
+                border: '1.5px solid var(--accent-orange)',
+                backgroundColor: 'var(--accent-orange-subtle)',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-orange)', marginBottom: '4px' }}>
+                Step 1 · Required
+              </div>
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Link AWS, GCP, or Azure
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.45 }}>
+                Upload read-only keys or a service account file in Cloud Connectors.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab && onNavigateTab('settings')}
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--surface-muted)',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                Step 2 · Optional
+              </div>
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Set Up Email or Chat Alerts
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.45 }}>
+                Choose your inbox, Discord, Slack, or Telegram in Workspace Settings.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab && onNavigateTab('compliance')}
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--surface-muted)',
+                cursor: 'pointer'
+              }}
+            >
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                Step 3 · Automatic
+              </div>
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                Review Checks &amp; Export Reports
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', lineHeight: 1.45 }}>
+                View storage, firewall, and login findings once your scan completes.
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 1. FIGMA OVERVIEW STATS TICKER */}
       <div className="figma-overview-ticker">
         <div className="figma-ticker-left">
@@ -553,7 +667,7 @@ const OverviewTab = ({
             Open Incidents
           </div>
           <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--sev-crit)', marginTop: '4px' }}>
-            {incidentsStats?.open_incidents ?? (incidents && incidents.length > 0 ? incidents.filter(i => (i.status||'open').toLowerCase() !== 'resolved').length : (data?.summary?.threats?.open_incidents ?? 3))}
+            {incidentsStats?.open_incidents ?? (incidents && incidents.length > 0 ? incidents.filter(i => (i.status||'open').toLowerCase() !== 'resolved').length : (data?.summary?.threats?.open_incidents ?? 0))}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
             Correlated attack campaigns
