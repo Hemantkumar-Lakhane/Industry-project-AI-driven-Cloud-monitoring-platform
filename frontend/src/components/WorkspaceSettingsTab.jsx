@@ -10,6 +10,7 @@ import {
   EyeOff,
   Mail,
   Moon,
+  RotateCcw,
   Send,
   ShieldCheck,
   Sun
@@ -551,6 +552,30 @@ const WorkspaceSettingsTab = ({ user, theme, onToggleTheme, showToast }) => {
               </button>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Product Tour & Guided Help */}
+      <div className="figma-card" style={{ padding: '20px 22px', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+              Guided Product Tour
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
+              Replay the interactive onboarding walkthrough. Restarting the tour will not affect your cloud connections or security settings.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="figma-btn-secondary"
+            data-tour-id="restart-product-tour"
+            onClick={() => window.dispatchEvent(new Event('ram:restart-tour'))}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 14px', fontSize: '13px', fontWeight: 600 }}
+          >
+            <RotateCcw size={14} />
+            <span>Restart Product Tour</span>
+          </button>
         </div>
       </div>
 

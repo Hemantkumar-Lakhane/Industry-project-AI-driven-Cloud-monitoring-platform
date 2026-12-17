@@ -24,6 +24,7 @@ import {
   Moon,
   ShieldCheck,
   Eye,
+  HelpCircle,
   Menu,
   X
 } from 'lucide-react';
@@ -38,7 +39,7 @@ const UserManagementTab = lazy(() => import('./components/UserManagementTab'));
 const DataSourcesTab = lazy(() => import('./components/DataSourcesTab'));
 const WorkspaceSettingsTab = lazy(() => import('./components/WorkspaceSettingsTab'));
 const SuperAdminConsole = lazy(() => import('./components/SuperAdminConsole'));
-import OnboardingTour from './components/ui/OnboardingTour';
+import OnboardingController from './onboarding/OnboardingController';
 import { Toast, ErrorBoundary } from './components/SharedComponents';
 import { API_URL, WS_URL, WS_SUPPORTED } from './config';
 import './index.css';
@@ -129,7 +130,8 @@ const App = () => {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [activeTab, setActiveTab] = useState('overview');
-  const [tourDismissed, setTourDismissed] = useState(false);
+  const [cloudConnected, setCloudConnected] = useState(false);
+  const [cloudStatusReady, setCloudStatusReady] = useState(false);
   const [showLanding, setShowLanding] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -254,6 +256,8 @@ const App = () => {
     }
     setUser(null);
     setToken(null);
+    setCloudConnected(false);
+    setCloudStatusReady(false);
     localStorage.removeItem('token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('user');
@@ -335,6 +339,10 @@ const App = () => {
         ciem: ciemRes.data.data,
         vulnerabilities: vulnsRes.data.vulnerabilities || []
       });
+      if (typeof summaryRes.data?.data?.cloud_connected === 'boolean') {
+        setCloudConnected(summaryRes.data.data.cloud_connected);
+        setCloudStatusReady(true);
+      }
       fetchFindings(findingsAttackMode, isPolling);
       fetchIncidents(isPolling);
       fetchPlaybooks();
@@ -389,6 +397,16 @@ const App = () => {
       console.error(err);
     }
   };
+
+  useEffect(() => {
+    const onCloudConnected = () => {
+      setCloudConnected(true);
+      setCloudStatusReady(true);
+      fetchDashboardData(true);
+    };
+    window.addEventListener('ram:cloud-connected', onCloudConnected);
+    return () => window.removeEventListener('ram:cloud-connected', onCloudConnected);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -939,6 +957,18 @@ const App = () => {
             </div>
 
             <button
+              type="button"
+              className="figma-btn-secondary"
+              style={{ padding: '6px 10px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              onClick={() => window.dispatchEvent(new Event('ram:restart-tour'))}
+              title="Restart Product Tour"
+              aria-label="Restart Product Tour"
+              data-tour-id="header-restart-tour"
+            >
+              <HelpCircle size={14} />
+            </button>
+
+            <button
               className="figma-btn-secondary"
               style={{ padding: '6px 10px' }}
               onClick={handleLogout}
@@ -1057,19 +1087,13 @@ const App = () => {
 
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
 
-      <OnboardingTour
-        active={Boolean(
-          user &&
-          user.org_id !== 'org_demo' &&
-          !tourDismissed &&
-          localStorage.getItem(`ram_tour_done_${user.username || 'default'}`) !== 'true' &&
-          data?.cloudProbe?.status &&
-          data.cloudProbe.status !== 'CONNECTED'
-        )}
-        onClose={() => {
-          setTourDismissed(true);
-          localStorage.setItem(`ram_tour_done_${user?.username || 'default'}`, 'true');
-        }}
+      <OnboardingController
+        user={user}
+        theme={theme}
+        cloudConnected={cloudConnected}
+        cloudStatusReady={cloudStatusReady}
+        hasTabAccess={hasTabAccess}
+        hasPermission={hasPermission}
         onNavigateTab={(tabId) => {
           setActiveTab(tabId);
           setMobileMenuOpen(false);

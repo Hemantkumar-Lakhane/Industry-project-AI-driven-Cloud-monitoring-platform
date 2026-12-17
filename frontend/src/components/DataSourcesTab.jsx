@@ -172,6 +172,7 @@ const DataSourcesTab = ({ showToast }) => {
       setActiveProvider('aws');
     }
     setIsAwsModalOpen(true);
+    window.dispatchEvent(new CustomEvent('ram:cloud-modal-opened'));
     setTestResult(null);
     setScanResult(null);
     setShowGuide(false);
@@ -210,6 +211,7 @@ const DataSourcesTab = ({ showToast }) => {
           throw new Error(probe.message || 'Authentication failed. Check your credentials.');
         }
         await fetchCloudStatus();
+        window.dispatchEvent(new CustomEvent('ram:cloud-connected', { detail: { provider: activeProvider, probe } }));
         setTestResult({
           type: 'success',
           text: probe.message || `Connected to ${activeProvider.toUpperCase()} (${probe.latency_ms || 0}ms).`
@@ -281,6 +283,7 @@ const DataSourcesTab = ({ showToast }) => {
 
       // Completed all 5 steps
       setActiveScanStep(6);
+      window.dispatchEvent(new CustomEvent('ram:cloud-connected', { detail: { provider: probe.provider || 'aws', probe } }));
       setTestResult({
         type: 'success',
         text: probe.provider === 'localstack'
@@ -445,6 +448,7 @@ const DataSourcesTab = ({ showToast }) => {
       {/* 1. TOP STATUS BANNER */}
       <div
         className="figma-card"
+        data-tour-id="cloud-connectors-banner"
         style={{
           padding: '18px 22px',
           marginBottom: '20px',
@@ -503,12 +507,15 @@ const DataSourcesTab = ({ showToast }) => {
         </span>
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-        gap: '16px',
-        marginBottom: '24px'
-      }}>
+      <div
+        data-tour-id="cloud-providers-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+          gap: '16px',
+          marginBottom: '24px'
+        }}
+      >
         {sources.map((s) => (
           <div
             key={s.id}
@@ -591,6 +598,7 @@ const DataSourcesTab = ({ showToast }) => {
               {s.available ? (
                 <button
                   type="button"
+                  data-tour-id={`cloud-connect-${s.id}`}
                   className={isAwsConnected ? 'figma-btn-secondary' : 'figma-btn-primary'}
                   onClick={() => handleOpenSettings(s.name)}
                   style={{ padding: '7px 14px', fontSize: '12.5px', fontWeight: 600 }}

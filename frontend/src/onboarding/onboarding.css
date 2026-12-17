@@ -1,0 +1,318 @@
+/* RAM Antivirus — Interactive Onboarding & Driver.js Theme */
+
+.ram-onboarding-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 10050;
+  animation: ramFadeIn 0.18s ease-out;
+}
+
+.ram-onboarding-modal {
+  width: 100%;
+  max-width: 480px;
+  background-color: var(--surface-card, #ffffff);
+  color: var(--text-primary, #101828);
+  border: 1px solid var(--border-strong, #d0d5dd);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+  padding: 28px;
+  position: relative;
+  outline: none;
+}
+
+.ram-onboarding-modal-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-tertiary, #667085);
+  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ram-onboarding-modal-close:hover,
+.ram-onboarding-modal-close:focus-visible {
+  background-color: var(--surface-hover, #f1f2f5);
+  color: var(--text-primary, #101828);
+  outline: 2px solid var(--accent-orange, #c2410c);
+  outline-offset: 1px;
+}
+
+.ram-onboarding-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--accent-orange-subtle, #fff7ed);
+  border: 1px solid var(--accent-orange-border, #fed7aa);
+  color: var(--accent-orange, #c2410c);
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 16px;
+}
+
+.ram-onboarding-badge.success {
+  background-color: var(--success-bg, #ecfdf3);
+  border-color: rgba(2, 122, 72, 0.25);
+  color: var(--success-color, #027a48);
+}
+
+.ram-onboarding-title {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-primary, #101828);
+  margin: 0 0 10px;
+}
+
+.ram-onboarding-desc {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-secondary, #475467);
+  margin: 0 0 20px;
+}
+
+.ram-onboarding-highlights {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background-color: var(--surface-muted, #f4f5f7);
+  border: 1px solid var(--border-subtle, #eaecf0);
+  margin-bottom: 22px;
+}
+
+.ram-onboarding-highlight-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-secondary, #475467);
+  font-weight: 500;
+}
+
+.ram-onboarding-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background-color: var(--sev-high-bg, #fffaeb);
+  border: 1px solid var(--accent-orange-border, #fed7aa);
+  color: var(--sev-high, #b54708);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.ram-onboarding-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Driver.js Custom Popover Theme (Light & Dark via CSS variables) */
+.driver-popover.ram-driver-popover {
+  background-color: var(--surface-card, #ffffff);
+  color: var(--text-primary, #101828);
+  border: 1px solid var(--border-strong, #d0d5dd);
+  border-radius: 12px;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.24);
+  padding: 18px 20px;
+  max-width: 400px;
+  min-width: 280px;
+  font-family: inherit;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-title {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary, #101828);
+  line-height: 1.35;
+  margin: 0 22px 6px 0;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-description {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary, #475467);
+  margin: 0;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-progress-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-orange, #c2410c);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-close-btn {
+  color: var(--text-tertiary, #667085);
+  top: 12px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-close-btn:hover {
+  background-color: var(--surface-hover, #f1f2f5);
+  color: var(--text-primary, #101828);
+}
+
+.driver-popover.ram-driver-popover .driver-popover-footer {
+  margin-top: 16px;
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.driver-popover.ram-driver-popover .driver-popover-navigation-btns {
+  display: flex !important;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  width: 100%;
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-prev-btn,
+.driver-popover.ram-driver-popover button.driver-popover-next-btn,
+.driver-popover.ram-driver-popover button.ram-driver-skip-btn {
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 12px;
+  cursor: pointer;
+  text-shadow: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-prev-btn {
+  margin-right: auto;
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-prev-btn,
+.driver-popover.ram-driver-popover button.driver-popover-skip-btn {
+  background-color: var(--surface-muted, #f4f5f7);
+  color: var(--text-secondary, #475467);
+  border: 1px solid var(--border-strong, #d0d5dd);
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-prev-btn:hover,
+.driver-popover.ram-driver-popover button.driver-popover-skip-btn:hover {
+  background-color: var(--surface-hover, #f1f2f5);
+  color: var(--text-primary, #101828);
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-next-btn {
+  background-color: var(--accent-orange, #c2410c);
+  color: #ffffff;
+  border: 1px solid var(--accent-orange, #c2410c);
+}
+
+.driver-popover.ram-driver-popover button.driver-popover-next-btn:hover {
+  background-color: var(--accent-orange-hover, #9a3412);
+  border-color: var(--accent-orange-hover, #9a3412);
+}
+
+.driver-popover.ram-driver-popover .driver-popover-arrow-side-left.driver-popover-arrow {
+  border-left-color: var(--surface-card, #ffffff);
+}
+.driver-popover.ram-driver-popover .driver-popover-arrow-side-right.driver-popover-arrow {
+  border-right-color: var(--surface-card, #ffffff);
+}
+.driver-popover.ram-driver-popover .driver-popover-arrow-side-top.driver-popover-arrow {
+  border-top-color: var(--surface-card, #ffffff);
+}
+.driver-popover.ram-driver-popover .driver-popover-arrow-side-bottom.driver-popover-arrow {
+  border-bottom-color: var(--surface-card, #ffffff);
+}
+
+.driver-active-element {
+  outline: 2px solid var(--accent-orange, #c2410c) !important;
+  outline-offset: 3px;
+}
+
+/* Floating Paused Cloud Connection Pill */
+.ram-tour-paused-pill {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9900;
+  background-color: var(--surface-card, #ffffff);
+  color: var(--text-primary, #101828);
+  border: 1px solid var(--accent-orange-border, #fed7aa);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  flex-wrap: wrap;
+}
+
+@keyframes ramFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 640px) {
+  .ram-onboarding-modal {
+    padding: 20px;
+  }
+  .driver-popover.ram-driver-popover {
+    max-width: calc(100vw - 24px);
+    min-width: 240px;
+    padding: 16px;
+  }
+  .driver-popover.ram-driver-popover .driver-popover-navigation-btns {
+    flex-wrap: wrap;
+  }
+  .driver-popover.ram-driver-popover button.driver-popover-prev-btn {
+    margin-right: 0;
+  }
+  .ram-tour-paused-pill {
+    left: 16px;
+    right: 16px;
+    bottom: 16px;
+    transform: none;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ram-onboarding-backdrop {
+    animation: none;
+  }
+}
