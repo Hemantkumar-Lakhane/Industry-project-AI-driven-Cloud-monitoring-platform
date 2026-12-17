@@ -490,6 +490,7 @@ def _extract_user(authorization: Optional[str] = None, credentials: Optional[HTT
 
 import time as _time
 _DEMO_EVENTS_CACHE: Dict[str, Any] = {"ts": 0.0, "events": None}
+_DEMO_FINDINGS_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
 
 
 def _get_events(normal: int = 80, attacks: int = 15, org_id: Optional[str] = None, limit: Optional[int] = None, service: Optional[str] = None, force_refresh: bool = False, time_window: str = "24h"):
@@ -2153,6 +2154,68 @@ def get_detected_findings(
 ):
     user = _require_permission(authorization, "findings:read", credentials)
     org_id = user.get("org_id") if user else None
+
+    if org_id == "org_demo":
+        now_epoch = _time.time()
+        if not force_refresh and _DEMO_FINDINGS_CACHE["data"] is not None and (now_epoch - _DEMO_FINDINGS_CACHE["ts"] < 30.0):
+            cached = _DEMO_FINDINGS_CACHE["data"]
+            return {"status": "success", "count": len(cached), "data": cached, "source": "DEMO_SIMULATED"}
+
+        from engines.base_detector import detector_registry
+        import engines.detectors
+        from schemas.event import normalize_event
+        from engines.cspm_engine import run_cspm_scan
+        from engines.ciem_engine import run_ciem_scan
+
+        demo_events = _get_events(normal=normal or 60, attacks=attacks or 20, org_id="org_demo", force_refresh=force_refresh)
+        now_ts = datetime.now(timezone.utc).isoformat()
+        demo_findings = []
+
+        try:
+            norm_events = [normalize_event(e) for e in demo_events]
+            for tf in detector_registry.run_all(norm_events):
+                tf_dict = tf.model_dump(mode="json")
+                tf_dict["data_source"] = "DEMO_SIMULATED"
+                tf_dict["verification_status"] = "SIMULATED"
+                demo_findings.append(tf_dict)
+        except Exception as e:
+            print(f"[Demo Detector Pipeline] {e}")
+
+        for f in run_cspm_scan(demo_events):
+            demo_findings.append({
+                "finding_id": f.get("scan_id") or f"DEMO-CSPM-{f.get('vulnerability_id', '001')}",
+                "timestamp": now_ts,
+                "attack_category": "cloud_misconfiguration",
+                "category_label": "Cloud Misconfiguration (CSPM)",
+                "title": f.get("title"),
+                "description": f.get("description"),
+                "severity": f.get("severity", "high"),
+                "status": f.get("status", "open"),
+                "affected_resource": f.get("resource"),
+                "affected_principal": "arn:aws:iam::123456789012:root",
+                "data_source": "DEMO_SIMULATED",
+                "confidence": 0.96
+            })
+
+        for f in run_ciem_scan(demo_events):
+            demo_findings.append({
+                "finding_id": f.get("scan_id") or f"DEMO-CIEM-{f.get('risk_id', '001')}",
+                "timestamp": now_ts,
+                "attack_category": "iam_privilege_escalation",
+                "category_label": "IAM Privilege Escalation / CIEM",
+                "title": f.get("title"),
+                "description": f.get("description", "Identity risk discovered in simulated IAM policies."),
+                "severity": f.get("severity", "high"),
+                "status": "open",
+                "affected_resource": f.get("entity_name"),
+                "affected_principal": f"arn:aws:iam::123456789012:user/{f.get('entity_name', 'demo-user')}",
+                "data_source": "DEMO_SIMULATED",
+                "confidence": 0.94
+            })
+
+        _DEMO_FINDINGS_CACHE["data"] = demo_findings
+        _DEMO_FINDINGS_CACHE["ts"] = now_epoch
+        return {"status": "success", "count": len(demo_findings), "data": demo_findings, "source": "DEMO_SIMULATED"}
 
     from engines.cloud_connector import probe_cloud_connectivity, run_production_cspm_scan, run_production_ciem_scan, fetch_live_cloudtrail_events
     probe = probe_cloud_connectivity(org_id=org_id)
@@ -4047,33 +4110,72 @@ def api_submit_enquiry(
             body="\n".join(f"{k}: {v}" for k, v in details.items()),
             recipient=owner_email,
             org_id="org_enquiry",
-            is_test=False,
+            is_test=True,
             severity="info",
             details=details,
             recommendation=f"Reply directly to {email}" + (f" or reach out at {phone}." if phone else "."),
         )
 
-        # Send instant confirmation + demo access to the visitor
-        is_demo_req = "demo" in topic.lower()
-        visitor_details = {
-            "Name": name,
-            "Request": topic,
-            "Demo Console": os.environ.get("RAM_FRONTEND_URL", "https://d3sa9ma9swl1ef.cloudfront.net"),
-            "Demo Login": "demo / demo123 (or click Try Live Console on the home page)"
-        } if is_demo_req else {
-            "Name": name,
-            "Topic": topic,
-            "Status": "Received — we will reply shortly"
-        }
+        # Topic-intelligent confirmation email to the visitor
+        console_url = os.environ.get("RAM_FRONTEND_URL", "https://d3sa9ma9swl1ef.cloudfront.net")
+        t_lower = topic.lower()
+        if "demo" in t_lower:
+            reply_subject = "Your RAM Antivirus Live Demo Access"
+            visitor_details = {
+                "Name": name,
+                "Topic": topic,
+                "Console Link": console_url,
+                "Demo Account": "demo / demo123 (or click Try Live Console on the home page)",
+            }
+            reply_rec = "Open the console using the button below to explore the live demo right away, and our team will also follow up with you."
+        elif "connect" in t_lower or "aws" in t_lower or "gcp" in t_lower or "azure" in t_lower:
+            reply_subject = "Getting Started: Connecting Your Cloud to RAM Antivirus"
+            visitor_details = {
+                "Name": name,
+                "Topic": topic,
+                "Supported Clouds": "AWS (IAM Keys / Role), Google Cloud (Service Account JSON), Microsoft Azure (Entra App)",
+                "Permissions Needed": "Read-only audit access only (no write permissions required)",
+                "Console Link": console_url,
+            }
+            reply_rec = "Sign in to the console and open Cloud Connectors to link your AWS, GCP, or Azure account in under 2 minutes."
+        elif "compliance" in t_lower or "audit" in t_lower:
+            reply_subject = "RAM Antivirus — Compliance & Audit Reports Guide"
+            visitor_details = {
+                "Name": name,
+                "Topic": topic,
+                "Covered Standards": "CIS AWS Checklist, ISO 27001, SOC 2, and GDPR",
+                "Exports": "One-click PDF and CSV audit reports from Compliance & CSPM",
+                "Console Link": console_url,
+            }
+            reply_rec = "Open Compliance & CSPM in the console to view your live readiness score and export reports."
+        elif "pilot" in t_lower or "enterprise" in t_lower or "business" in t_lower:
+            reply_subject = "RAM Antivirus — Team & Business Pilot Request Received"
+            visitor_details = {
+                "Name": name,
+                "Topic": topic,
+                "Status": "Received — we will reach out to schedule your pilot",
+                "Live Preview": console_url,
+            }
+            reply_rec = "We will contact you shortly to set up your team workspace. Meanwhile, you can preview the live demo anytime."
+        else:
+            reply_subject = "Thanks for contacting RAM Antivirus"
+            visitor_details = {
+                "Name": name,
+                "Topic": topic,
+                "Status": "Received — we will reply shortly",
+                "Console Link": console_url,
+            }
+            reply_rec = "Our team received your question and will reply to this email soon. You can also explore the live console anytime."
+
         send_alert_email(
-            subject="Thanks for contacting RAM Antivirus" + (" — Your Live Demo Access" if is_demo_req else ""),
+            subject=reply_subject,
             body="\n".join(f"{k}: {v}" for k, v in visitor_details.items()),
             recipient=email,
             org_id="org_enquiry_reply",
-            is_test=False,
+            is_test=True,
             severity="info",
             details=visitor_details,
-            recommendation="Open the console using the button below to explore the live demo, or reply to this email anytime.",
+            recommendation=reply_rec,
         )
 
     return {"status": "success", "data": saved, "message": "Enquiry received. We will get back to you shortly."}

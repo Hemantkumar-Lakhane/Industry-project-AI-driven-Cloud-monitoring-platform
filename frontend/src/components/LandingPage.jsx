@@ -990,25 +990,6 @@ export default function LandingPage({ onLogin }) {
               onChange={(e) => setEnquiryForm((f) => ({ ...f, website: e.target.value }))}
               style={{ position: 'absolute', left: '-9999px', width: '1px', height: '1px', opacity: 0 }}
             />
-            <div className="lp-enquiry-tabs" role="tablist" aria-label="Enquiry type">
-              {[
-                { label: 'Request a Demo', value: 'Cloud Security Demo' },
-                { label: 'Ask a Question', value: 'General Question' }
-              ].map((tab) => {
-                const isActive = (tab.value === 'Cloud Security Demo' && enquiryForm.topic === 'Cloud Security Demo') ||
-                  (tab.value === 'General Question' && enquiryForm.topic !== 'Cloud Security Demo');
-                return (
-                  <button
-                    key={tab.label}
-                    type="button"
-                    className={`lp-enquiry-tab ${isActive ? 'is-active' : ''}`}
-                    onClick={() => setEnquiryForm((f) => ({ ...f, topic: tab.value }))}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
 
             <div className="lp-enquiry-row">
               <div className="lp-enquiry-field">
