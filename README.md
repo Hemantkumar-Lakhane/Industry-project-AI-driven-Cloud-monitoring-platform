@@ -542,3 +542,22 @@ Expected pytest result:
 ======================== 159 passed in ~70s ========================
 ```
 
+---
+
+## AWS Production Architecture & Security (`ap-southeast-2`)
+
+The platform is deployed on AWS with edge caching, WAF protection, and network isolation:
+
+- **Primary CDN (CloudFront + S3):** `https://d3sa9ma9swl1ef.cloudfront.net`
+  - Serves `frontend/dist` from private S3 (`ram-antivirus-cloud-774583833149`, Block Public Access enabled) via Origin Access Control (OAC).
+  - Proxies `/api/*`, `/ws/*`, and `/healthz` to the Application Load Balancer over CloudFront.
+- **Amplify Hosting:** `https://app.d3hf55z4evyyy4.amplifyapp.com`
+  - Rewrites `/api/*` and `/healthz` through CloudFront to the ECS backend.
+- **Edge Firewall (AWS WAF):** `ram-antivirus-waf` attached to CloudFront (`AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`, and IP rate-limiting at 1,000 requests per 5 minutes).
+- **Load Balancing & Origin Lockdown:** `ram-antivirus-alb` forwards only requests carrying the secret `X-Origin-Verify` header from CloudFront; direct ALB requests return `403 Forbidden`.
+- **Compute (ECS Fargate + ECR):** `ram-antivirus-service` (`ram-antivirus-cluster`) runs the FastAPI + PyOD ML backend in a private security group allowing port `8000` only from `ram-antivirus-alb`, with health checks on `/healthz`.
+- **Secrets & Database:** Runtime secrets (`DATABASE_URL`, `JWT_SECRET`, `GOOGLE_CLIENT_SECRET`, SMTP credentials) are stored as `SecureString` parameters in **AWS SSM Parameter Store** (`/ram-antivirus/prod/*`) and injected into ECS at runtime; PostgreSQL persistence runs on Supabase.
+- **SEO & Indexing:** `frontend/public/robots.txt` and `frontend/public/sitemap.xml` are configured for CloudFront indexing while disallowing `/api/` and `/ws/`.
+- **Production API Hardening:** When `ENV=production`, Swagger/ReDoc/OpenAPI (`/docs`, `/redoc`, `/openapi.json`) are disabled.
+
+

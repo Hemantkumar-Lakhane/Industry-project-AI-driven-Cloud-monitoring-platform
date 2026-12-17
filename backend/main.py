@@ -167,15 +167,19 @@ async def lifespan(app: FastAPI):
             print(f"[!] Background warmup notice: {e}", flush=True)
     asyncio.create_task(asyncio.to_thread(_warmup))
 
-    # Production SaaS Mode: No simulated/synthetic background telemetry loop.
-    # Telemetry and audits are driven strictly by connected live cloud environments.
+    # Telemetry and audits are driven by connected cloud environments.
     yield
 
+
+_IS_PROD = os.getenv("ENV", "").lower() == "production"
 
 app = FastAPI(
     title="Advanced Cloud Security API",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=None if _IS_PROD else "/docs",
+    redoc_url=None if _IS_PROD else "/redoc",
+    openapi_url=None if _IS_PROD else "/openapi.json",
     description="""
 # RAM Antivirus - AI-Driven Cloud Security & Workload Monitoring Platform API
 
@@ -1577,7 +1581,7 @@ def get_dashboard_summary(
     probe = probe_cloud_connectivity(org_id=org_id)
     is_connected = probe.get("status") == "CONNECTED"
 
-    # Dedicated Demo Account handler for simulated Wazuh showcase
+    # Demo tenant telemetry handler
     if org_id == "org_demo":
         from simulator.attack_simulator import run_full_simulation
         from engines.cspm_engine import run_cspm_scan

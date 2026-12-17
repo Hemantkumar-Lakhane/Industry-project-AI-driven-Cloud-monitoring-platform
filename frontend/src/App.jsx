@@ -688,7 +688,7 @@ const App = () => {
         />
       )}
 
-      {/* 1. LEFT SIDEBAR (EXACT 240px FIGMA SPEC) */}
+      {/* Primary navigation sidebar */}
       <aside className={`figma-sidebar ${sidebarCollapsed ? 'collapsed' : ''} ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div className="figma-sidebar-brand">
           <img src={logoUrl} alt="RAM Antivirus Shield" />
@@ -965,7 +965,7 @@ const App = () => {
             </div>
           </div>
 
-          {/* PAGE ROUTING (ALL 10 FIGMA MODULES) */}
+          {/* Active workspace view */}
           <ErrorBoundary key={activeTab}>
           <Suspense fallback={<div style={{ padding: '48px', textAlign: 'center', color: '#64748b', fontSize: '14px' }}>Loading view...</div>}>
           {activeTab === 'overview' && (

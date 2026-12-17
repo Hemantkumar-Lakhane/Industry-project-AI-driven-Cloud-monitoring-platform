@@ -339,7 +339,7 @@ def discover_assets(force_rescan: bool = False) -> List[Dict[str, Any]]:
             pass
 
     else:
-        # If no cloud environment is connected, do not inject synthetic assets
+        # Return empty asset list when no cloud environment is connected
         discovered = []
 
     # Correlate with existing findings from SQLite
