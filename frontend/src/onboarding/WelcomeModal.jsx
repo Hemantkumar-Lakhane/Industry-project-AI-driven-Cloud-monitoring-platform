@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Cloud, ShieldCheck, Sparkles, X, ArrowRight } from 'lucide-react';
+import { ShieldCheck, X, ArrowRight } from 'lucide-react';
 
-const WelcomeModal = ({ open, cloudConnected, onGetStarted, onSkip }) => {
+const WelcomeModal = ({ open, onGetStarted, onSkip }) => {
   const modalRef = useRef(null);
   const previousFocusRef = useRef(null);
 
@@ -65,19 +65,6 @@ const WelcomeModal = ({ open, cloudConnected, onGetStarted, onSkip }) => {
           Let&apos;s connect your cloud environment and explore how RAM Antivirus helps you monitor,
           detect and manage potential security threats.
         </p>
-
-        <div className="ram-onboarding-highlights">
-          {!cloudConnected && (
-            <div className="ram-onboarding-highlight-item">
-              <Cloud size={15} style={{ color: 'var(--accent-orange)', flexShrink: 0 }} />
-              <span>Link AWS, Google Cloud, or Azure with read-only access</span>
-            </div>
-          )}
-          <div className="ram-onboarding-highlight-item">
-            <Sparkles size={15} style={{ color: 'var(--accent-orange)', flexShrink: 0 }} />
-            <span>Explore live threat detection, compliance, risk scoring, and safe remediation</span>
-          </div>
-        </div>
 
         <div className="ram-onboarding-actions">
           <button

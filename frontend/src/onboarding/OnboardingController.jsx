@@ -481,7 +481,6 @@ const OnboardingController = ({
     <>
       <WelcomeModal
         open={phase === 'welcome'}
-        cloudConnected={cloudConnected}
         onGetStarted={() => {
           if (cloudConnected) {
             startFeatureStep(0);
