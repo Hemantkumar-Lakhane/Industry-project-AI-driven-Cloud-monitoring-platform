@@ -397,7 +397,7 @@ const OnboardingController = ({
     if (initializedUserRef.current === userKey) return undefined;
     initializedUserRef.current = userKey;
 
-    if (!shouldAutoStartOnboarding(user)) {
+    if (!shouldAutoStartOnboarding(user, cloudConnected)) {
       const id = requestAnimationFrame(() => setPhase('idle'));
       return () => cancelAnimationFrame(id);
     }

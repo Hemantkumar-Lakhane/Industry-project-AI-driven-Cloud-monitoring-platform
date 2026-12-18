@@ -115,14 +115,24 @@ export function resetOnboardingState(user) {
   return next;
 }
 
-export function shouldAutoStartOnboarding(user) {
+export function shouldAutoStartOnboarding(user, cloudConnected = false) {
   if (!user) return false;
   if (user.role === 'super_admin') return false;
   if (user.org_id === 'org_demo') return false;
 
   const state = getOnboardingState(user);
-  return (
-    state.status !== ONBOARDING_STATUS.COMPLETED &&
-    state.status !== ONBOARDING_STATUS.SKIPPED
-  );
+  if (
+    state.status === ONBOARDING_STATUS.COMPLETED ||
+    state.status === ONBOARDING_STATUS.SKIPPED
+  ) {
+    return false;
+  }
+
+  // Existing users who already connected a cloud account (e.g. from another browser/domain)
+  // should not be forced through the first-time welcome modal again.
+  if (cloudConnected && state.status === ONBOARDING_STATUS.NOT_STARTED) {
+    return false;
+  }
+
+  return true;
 }

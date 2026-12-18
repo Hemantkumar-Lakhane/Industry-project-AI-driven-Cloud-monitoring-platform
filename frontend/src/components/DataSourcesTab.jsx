@@ -1386,7 +1386,7 @@ const DataSourcesTab = ({ showToast }) => {
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <a
-                            href={`https://console.aws.amazon.com/cloudformation/home?region=${encodeURIComponent(awsForm.region || 'ap-southeast-2')}#/stacks/quickcreate?templateURL=${encodeURIComponent('https://d3sa9ma9swl1ef.cloudfront.net/ram-antivirus-onboarding.yaml')}&stackName=RAM-Antivirus-ReadOnly-Audit&param_RAMAntivirusPlatformAccountId=774583833149&param_ExternalId=${encodeURIComponent(awsForm.external_id || 'RAM-ANTIVIRUS-ENTERPRISE-TENANT-001')}&param_RoleName=${encodeURIComponent(awsForm.role_name || 'RAMAntivirusAuditRole')}`}
+                            href={`https://console.aws.amazon.com/cloudformation/home?region=${encodeURIComponent(awsForm.region || 'ap-southeast-2')}#/stacks/quickcreate?templateURL=${encodeURIComponent('https://ram-antivirus-cfn-templates-774583833149.s3.ap-southeast-2.amazonaws.com/ram-antivirus-onboarding.yaml')}&stackName=RAM-Antivirus-ReadOnly-Audit&param_RAMAntivirusPlatformAccountId=774583833149&param_ExternalId=${encodeURIComponent(awsForm.external_id || 'RAM-ANTIVIRUS-ENTERPRISE-TENANT-001')}&param_RoleName=${encodeURIComponent(awsForm.role_name || 'RAMAntivirusAuditRole')}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="figma-btn-primary"

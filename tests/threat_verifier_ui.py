@@ -6,7 +6,10 @@ and optionally provide extra cloud context only when a cloud-layer scenario need
 """
 import http.server
 import json
+import os
+import shutil
 import socketserver
+import subprocess
 import threading
 import time
 import urllib.error
@@ -145,6 +148,25 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
       <div class="sec-title" style="margin-top:20px;">2. Cloud-Layer Verification (Prompts Only If Needed)</div>
       <div class="grid" id="cloudGrid"></div>
+
+      <div class="sec-title" style="margin-top:22px;">3. Real AWS Sandbox Attacks (Stratus Red Team CLI)</div>
+      <p class="sub" style="margin-top:-6px; margin-bottom:12px;">
+        Executes real AWS API calls (warmup &rarr; detonate &rarr; cleanup) against your connected sandbox AWS profile. Blocked automatically on production account 774583833149.
+      </p>
+      <div class="auth-row" style="margin-bottom:12px;">
+        <div>
+          <label for="stratusProfile">AWS CLI Profile (Sandbox)</label>
+          <input id="stratusProfile" value="sandbox-test" />
+        </div>
+        <div>
+          <label for="stratusRegion">AWS Region</label>
+          <input id="stratusRegion" value="ap-southeast-2" />
+        </div>
+      </div>
+      <div class="grid" id="stratusGrid"></div>
+      <div style="margin-top:10px;">
+        <button class="mini-btn" onclick="runStratus('__cleanup_all__', 'Cleanup All Stratus Resources')">Run stratus cleanup --all</button>
+      </div>
     </div>
 
     <div class="card">
@@ -194,6 +216,20 @@ HTML_PAGE = r"""<!DOCTYPE html>
       { id: 'exfil', code: 'DET-EX-02', title: 'S3 Data Exfiltration', desc: '10 rapid GetObject downloads from S3.', extraLabel: 'Target S3 Bucket', extraDefault: 'prod-customer-backups', cta: 'Configure & Run' },
       { id: 'crypto', code: 'DET-CM-12', title: 'EC2 Cryptomining', desc: 'GPU p3.8xlarge RunInstances spike.', extraLabel: 'Target IAM User', extraDefault: 'ci-deploy-bot', cta: 'Configure & Run' }
     ];
+    const STRATUS_TESTS = [
+      { id: 'aws.initial-access.console-login-without-mfa', code: 'C2 / DET-ATO-07', title: 'Console Login Without MFA', desc: 'Real AWS ConsoleLogin without MFA on temp IAM user.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.iam-create-admin-user', code: 'C3 / DET-PE-03', title: 'Create Admin IAM User', desc: 'Real AWS CreateUser + AdministratorAccess attach.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.iam-backdoor-user', code: 'C3 / DET-PE-03', title: 'IAM Access Key Backdoor', desc: 'Real AWS CreateAccessKey on temporary IAM user.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.iam-backdoor-role', code: 'C3 / DET-PE-03', title: 'Backdoor IAM Role', desc: 'Real AWS UpdateAssumeRolePolicy on temporary role.', cta: 'Detonate on AWS' },
+      { id: 'aws.credential-access.secretsmanager-batch-retrieve-secrets', code: 'C4 / DET-API-09', title: 'Batch Secrets Retrieval', desc: 'Real AWS BatchGetSecretValue enumeration.', cta: 'Detonate on AWS' },
+      { id: 'aws.exfiltration.ec2-security-group-open-port-22-ingress', code: 'C5 / CSPM', title: 'Open Port 22 Security Group', desc: 'Real AWS AuthorizeSecurityGroupIngress 0.0.0.0/0:22.', cta: 'Detonate on AWS' },
+      { id: 'aws.exfiltration.s3-backdoor-bucket-policy', code: 'C6 / DET-EX-02', title: 'S3 Backdoor Bucket Policy', desc: 'Real AWS PutBucketPolicy on temporary empty bucket.', cta: 'Detonate on AWS' },
+      { id: 'aws.impact.s3-ransomware-batch-deletion', code: 'C12 / RANSOMWARE', title: 'S3 Ransomware Deletion', desc: 'Real AWS batch DeleteObjects on temp empty bucket.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.lambda-backdoor-function', code: 'C14 / SERVERLESS', title: 'Backdoor Lambda Function', desc: 'Real AWS AddPermission resource policy on temp Lambda.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.lambda-layer-extension', code: 'C15 / SUPPLY-CHAIN', title: 'Malicious Lambda Layer', desc: 'Real AWS PublishLayerVersion + UpdateFunctionConfig.', cta: 'Detonate on AWS' },
+      { id: 'aws.defense-evasion.cloudtrail-stop', code: 'C16 / DET-DT-08', title: 'Stop CloudTrail Trail', desc: 'Real AWS StopLogging on a temporary Stratus trail.', cta: 'Detonate on AWS' },
+      { id: 'aws.defense-evasion.cloudtrail-delete', code: 'C16 / DET-DT-08', title: 'Delete CloudTrail Trail', desc: 'Real AWS DeleteTrail on a temporary Stratus trail.', cta: 'Detonate on AWS' }
+    ];
 
     let pendingTest = null;
     let showRaw = false;
@@ -219,6 +255,49 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
     renderGrid(INSTANT_TESTS, 'instantGrid', false);
     renderGrid(CLOUD_TESTS, 'cloudGrid', true);
+    (() => {
+      const wrap = document.getElementById('stratusGrid');
+      STRATUS_TESTS.forEach(t => {
+        const b = document.createElement('button');
+        b.className = 'atk-btn';
+        b.innerHTML = `
+          <div>
+            <div class="atk-head"><span class="atk-title">${t.title}</span><span class="atk-code">${t.code}</span></div>
+            <div class="atk-desc">${t.desc}</div>
+          </div>
+          <span class="atk-cta">${t.cta} &rarr;</span>
+        `;
+        b.onclick = () => runStratus(t.id, t.title);
+        wrap.appendChild(b);
+      });
+    })();
+
+    async function runStratus(techniqueId, label) {
+      const profile = document.getElementById('stratusProfile').value.trim() || 'sandbox-test';
+      const region = document.getElementById('stratusRegion').value.trim() || 'ap-southeast-2';
+      document.querySelectorAll('.atk-btn').forEach(b => b.disabled = true);
+      appendLine(`\n[+] Stratus Red Team: ${label} (profile=${profile}, region=${region})`, 'c-amber');
+      try {
+        const res = await fetch('/api/stratus', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ technique_id: techniqueId, profile, region })
+        });
+        const data = await res.json();
+        rawBox.textContent = JSON.stringify(data, null, 2);
+        if (data.error) {
+          appendLine(`[!] ${data.error}`, 'c-red');
+        } else {
+          appendLine(`[OK] AWS Account: ${data.account_id}`, 'c-green');
+          (data.logs || []).forEach(line => appendLine(line, 'c-dim'));
+          appendLine('[DONE] CloudTrail delivers real AWS events in ~2-5 min. Refresh RAM Antivirus to inspect.', 'c-green');
+        }
+      } catch (e) {
+        appendLine(`[!] Request failed: ${e.message}`, 'c-red');
+      } finally {
+        document.querySelectorAll('.atk-btn').forEach(b => b.disabled = false);
+      }
+    }
 
     function setUrl(u) {
       document.getElementById('targetUrl').value = u;
@@ -410,6 +489,57 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(out).encode("utf-8"))
+        elif self.path == "/api/stratus":
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            profile = (body.get("profile") or "sandbox-test").strip()
+            region = (body.get("region") or "ap-southeast-2").strip()
+            tech_id = (body.get("technique_id") or "").strip()
+
+            stratus_bin = shutil.which("stratus") or os.path.join(
+                os.environ.get("LOCALAPPDATA", ""), "Programs", "stratus", "stratus.exe"
+            )
+            if not stratus_bin or not os.path.exists(stratus_bin):
+                out = {"error": "stratus CLI not found. Follow docs/STRATUS_RED_TEAM_TESTING.md to install it."}
+            else:
+                env = os.environ.copy()
+                env["AWS_PROFILE"] = profile
+                env["AWS_REGION"] = region
+                try:
+                    sts = subprocess.run(
+                        ["aws", "sts", "get-caller-identity", "--output", "json"],
+                        env=env, capture_output=True, text=True, timeout=15
+                    )
+                    if sts.returncode != 0:
+                        out = {"error": f"AWS profile '{profile}' failed sts get-caller-identity: {sts.stderr.strip()}"}
+                    else:
+                        acct = json.loads(sts.stdout).get("Account", "")
+                        if acct == "774583833149":
+                            out = {"error": "BLOCKED: Account 774583833149 is the production RAM Antivirus hosting account."}
+                        else:
+                            logs = []
+                            cmds = (
+                                [[stratus_bin, "cleanup", "--all"]]
+                                if tech_id == "__cleanup_all__"
+                                else [
+                                    [stratus_bin, "warmup", tech_id],
+                                    [stratus_bin, "detonate", tech_id],
+                                    [stratus_bin, "cleanup", tech_id],
+                                ]
+                            )
+                            for cmd in cmds:
+                                proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+                                logs.append(f"$ {' '.join(cmd)} (exit {proc.returncode})")
+                                for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+                                    if line.strip():
+                                        logs.append(f"  {line}")
+                            out = {"account_id": acct, "logs": logs}
+                except Exception as e:
+                    out = {"error": str(e)}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(out).encode("utf-8"))
         else:
             self.send_response(404)
             self.end_headers()
@@ -458,6 +588,57 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
                 out = {"error": f"HTTP {e.code}", "detail": e.read().decode(), "sent_payload": payload}
             except Exception as e:
                 out = {"error": str(e), "sent_payload": payload}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(out).encode("utf-8"))
+        elif self.path == "/api/stratus":
+            length = int(self.headers.get("Content-Length", 0))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            profile = (body.get("profile") or "sandbox-test").strip()
+            region = (body.get("region") or "ap-southeast-2").strip()
+            tech_id = (body.get("technique_id") or "").strip()
+
+            stratus_bin = shutil.which("stratus") or os.path.join(
+                os.environ.get("LOCALAPPDATA", ""), "Programs", "stratus", "stratus.exe"
+            )
+            if not stratus_bin or not os.path.exists(stratus_bin):
+                out = {"error": "stratus CLI not found. Follow docs/STRATUS_RED_TEAM_TESTING.md to install it."}
+            else:
+                env = os.environ.copy()
+                env["AWS_PROFILE"] = profile
+                env["AWS_REGION"] = region
+                try:
+                    sts = subprocess.run(
+                        ["aws", "sts", "get-caller-identity", "--output", "json"],
+                        env=env, capture_output=True, text=True, timeout=15
+                    )
+                    if sts.returncode != 0:
+                        out = {"error": f"AWS profile '{profile}' failed sts get-caller-identity: {sts.stderr.strip()}"}
+                    else:
+                        acct = json.loads(sts.stdout).get("Account", "")
+                        if acct == "774583833149":
+                            out = {"error": "BLOCKED: Account 774583833149 is the production RAM Antivirus hosting account."}
+                        else:
+                            logs = []
+                            cmds = (
+                                [[stratus_bin, "cleanup", "--all"]]
+                                if tech_id == "__cleanup_all__"
+                                else [
+                                    [stratus_bin, "warmup", tech_id],
+                                    [stratus_bin, "detonate", tech_id],
+                                    [stratus_bin, "cleanup", tech_id],
+                                ]
+                            )
+                            for cmd in cmds:
+                                proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+                                logs.append(f"$ {' '.join(cmd)} (exit {proc.returncode})")
+                                for line in (proc.stdout + "\n" + proc.stderr).splitlines():
+                                    if line.strip():
+                                        logs.append(f"  {line}")
+                            out = {"account_id": acct, "logs": logs}
+                except Exception as e:
+                    out = {"error": str(e)}
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
