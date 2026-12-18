@@ -1538,7 +1538,12 @@ def get_user_tokens_revoked_at_ms(user_id: str) -> int:
 
 # ── Notification Settings (Gmail SMTP, Discord/Slack Webhook, Telegram) ───────
 
+_NOTIF_TABLE_READY = False
+
 def _ensure_notification_table(conn):
+    global _NOTIF_TABLE_READY
+    if _NOTIF_TABLE_READY:
+        return
     try:
         conn.execute("""
             CREATE TABLE IF NOT EXISTS notification_settings (
@@ -1553,6 +1558,8 @@ def _ensure_notification_table(conn):
                 updated_at TEXT
             )
         """)
+        conn.commit()
+        _NOTIF_TABLE_READY = True
     except Exception:
         pass
 
@@ -1564,7 +1571,15 @@ def save_notification_settings(org_id: str, cfg: Dict[str, Any]) -> Dict[str, An
     conn = get_conn()
     try:
         _ensure_notification_table(conn)
-        existing = get_notification_settings(org_id) or {}
+        existing_row = conn.execute(
+            "SELECT * FROM notification_settings WHERE org_id = ?",
+            (org_id,)
+        ).fetchone()
+        existing = dict(existing_row) if existing_row else {}
+        if existing.get("smtp_app_password"):
+            existing["smtp_app_password"] = _decrypt_secret(existing["smtp_app_password"])
+        if existing.get("telegram_bot_token"):
+            existing["telegram_bot_token"] = _decrypt_secret(existing["telegram_bot_token"])
         email_enabled = 1 if cfg.get("email_enabled", True) else 0
         email_to = str(cfg.get("email_to", existing.get("email_to", "")) or "").strip()
         smtp_from = str(cfg.get("smtp_from", existing.get("smtp_from", "")) or "").strip()

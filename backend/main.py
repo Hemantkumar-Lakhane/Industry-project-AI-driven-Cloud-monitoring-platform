@@ -2231,9 +2231,16 @@ def get_detected_findings(
             "source": "NOT_CONNECTED"
         }
 
-    # Scoped directly to live AWS connected account
-    live_cspm = run_production_cspm_scan(org_id=org_id, force_refresh=force_refresh)
-    live_ciem = run_production_ciem_scan(org_id=org_id, force_refresh=force_refresh)
+    # Scoped directly to live AWS connected account (run CSPM, CIEM & CloudTrail in parallel)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as _pool:
+        fut_cspm = _pool.submit(run_production_cspm_scan, org_id=org_id, force_refresh=force_refresh)
+        fut_ciem = _pool.submit(run_production_ciem_scan, org_id=org_id, force_refresh=force_refresh)
+        fut_ct = _pool.submit(fetch_live_cloudtrail_events, max_events=100, org_id=org_id, force_refresh=force_refresh)
+        live_cspm = fut_cspm.result()
+        live_ciem = fut_ciem.result()
+        live_events = fut_ct.result()
+
     acct = probe.get("account_id") or "AWS"
     now_ts = datetime.now(timezone.utc).isoformat()
     findings_data = []
@@ -2270,12 +2277,11 @@ def get_detected_findings(
             "confidence": 1.0
         })
 
-    # Ingest real CloudTrail events and run all 16 MITRE ATT&CK detectors
+    # Run all 16 MITRE ATT&CK detectors on the ingested CloudTrail events
     try:
         from engines.base_detector import detector_registry
         import engines.detectors
         from schemas.event import normalize_event
-        live_events = fetch_live_cloudtrail_events(max_events=100, org_id=org_id, force_refresh=force_refresh)
         if live_events:
             norm_events = [normalize_event(e) for e in live_events]
             threat_findings = detector_registry.run_all(norm_events)
@@ -2284,22 +2290,45 @@ def get_detected_findings(
                 tf_dict["data_source"] = "LIVE_AWS"
                 tf_dict["verification_status"] = "VERIFIED"
                 findings_data.append(tf_dict)
+                sev = str(tf_dict.get("severity", "")).lower()
+                if sev in ("critical", "high") and org_id:
+                    _cd_key = f"{org_id}:{tf_dict.get('attack_category') or tf_dict.get('title')}"
+                    _now_cd = _time.time()
+                    if _now_cd - globals().setdefault("_ALERT_COOLDOWN", {}).get(_cd_key, 0.0) > 600.0:
+                        globals()["_ALERT_COOLDOWN"][_cd_key] = _now_cd
+                        import threading as _th
+                        _th.Thread(
+                            target=dispatch_notification,
+                            kwargs={
+                                "subject": f"{sev.upper()} Threat Detected: {tf_dict.get('title', 'Security Alert')}",
+                                "body": tf_dict.get("description") or "A critical/high cloud security threat was detected.",
+                                "severity": sev,
+                                "org_id": org_id,
+                            },
+                            daemon=True,
+                        ).start()
     except Exception as e:
         print(f"[Telemetry Detector Pipeline] {e}")
+
+    # Persist only newly detected findings asynchronously so DB writes never block the response
+    if findings_data:
+        import threading
+        _new_batch = list(findings_data)
+        threading.Thread(
+            target=lambda: save_findings_db(_new_batch, org_id=org_id),
+            daemon=True,
+        ).start()
 
     try:
         from engines.db import get_findings_db
         db_findings = get_findings_db(limit=500, org_id=org_id, status="open")
+        seen_ids = {f.get("finding_id") for f in findings_data}
         for df in db_findings:
-            if not any(f.get("finding_id") == df.get("finding_id") for f in findings_data):
+            if df.get("finding_id") not in seen_ids:
                 findings_data.append(df)
+                seen_ids.add(df.get("finding_id"))
     except Exception as e:
         print(f"[Fetch DB Findings] {e}")
-
-    try:
-        save_findings_db(findings_data, org_id=org_id)
-    except Exception:
-        pass
 
     return {
         "status": "success",
@@ -3903,14 +3932,41 @@ def system_status():
     }
 
 
+def _is_allowed_org_recipient(email: str, user: Dict[str, Any], org_id: Optional[str]) -> bool:
+    """Prevent email relay abuse by restricting alert recipients to registered workspace users."""
+    target = str(email or "").strip().lower()
+    if not target:
+        return True
+    if user and str(user.get("email") or "").strip().lower() == target:
+        return True
+    if not org_id:
+        return False
+    try:
+        from engines.db import get_conn
+        conn = get_conn()
+        try:
+            row = conn.execute(
+                "SELECT is_active FROM users WHERE org_id = ? AND LOWER(email) = ?",
+                (org_id, target)
+            ).fetchone()
+            if not row:
+                return False
+            active_val = row["is_active"] if isinstance(row, dict) else row[0]
+            return bool(active_val)
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
 @app.post(
     "/api/alerts/test",
     tags=["Threat Alerts & Notifications"],
-    summary="Send Test Threat Alert Email (Admin)",
+    summary="Send Test Threat Alert Email",
     description="""
 Trigger and dispatch a test security alert email to verify SMTP configuration and notification dispatch pipelines.
 
-**Permissions Required:** `users:manage` (`admin` role).
+**Permissions Required:** `cloud:configure` (`user`, `admin`, or `super_admin` role).
 """,
     response_description="Email notification dispatch result.",
     dependencies=[Depends(bearer_scheme)],
@@ -3931,39 +3987,15 @@ Trigger and dispatch a test security alert email to verify SMTP configuration an
             }
         },
         401: {"description": "Missing or invalid authorization token", "content": {"application/json": {"example": {"detail": "Authorization header required"}}}},
-        403: {"description": "Forbidden (requires admin role with users:manage)", "content": {"application/json": {"example": {"detail": "Insufficient permissions. Required: 'users:manage'"}}}}
+        403: {"description": "Forbidden (requires cloud:configure)", "content": {"application/json": {"example": {"detail": "Insufficient permissions. Required: 'cloud:configure'"}}}}
     }
 )
-def _is_allowed_org_recipient(email: str, user: Dict[str, Any], org_id: Optional[str]) -> bool:
-    """Prevent email relay abuse by restricting alert recipients to registered workspace users."""
-    target = str(email or "").strip().lower()
-    if not target:
-        return True
-    if user and str(user.get("email") or "").strip().lower() == target:
-        return True
-    if not org_id:
-        return False
-    try:
-        from engines.db import get_conn
-        conn = get_conn()
-        try:
-            row = conn.execute(
-                "SELECT 1 FROM users WHERE org_id = ? AND LOWER(email) = ? AND is_active = 1",
-                (org_id, target)
-            ).fetchone()
-            return bool(row)
-        finally:
-            conn.close()
-    except Exception:
-        return False
-
-
 def test_alert(
     payload: Optional[Dict[str, Any]] = Body(default=None),
-    authorization: Optional[str] = Header(None, description="Admin Bearer token"),
+    authorization: Optional[str] = Header(None, description="Bearer token"),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
 ):
-    user = _require_permission(authorization, "users:manage", credentials)
+    user = _require_permission(authorization, "cloud:configure", credentials)
     org_id = user.get("org_id") if user else None
     if org_id == "org_demo":
         return {
@@ -4027,7 +4059,7 @@ def api_save_notification_settings(
     authorization: Optional[str] = Header(None, description="Bearer token"),
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
 ):
-    user = _require_permission(authorization, "users:manage", credentials)
+    user = _require_permission(authorization, "cloud:configure", credentials)
     org_id = user.get("org_id") if user else "org_default"
     email_to = str(payload.get("email_to") or "").strip()
     if email_to and not _is_allowed_org_recipient(email_to, user, org_id):

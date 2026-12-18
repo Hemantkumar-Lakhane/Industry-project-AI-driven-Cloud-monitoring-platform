@@ -414,8 +414,8 @@ const OverviewTab = ({
         <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
           {typeof findingsError === 'string' ? findingsError : 'Please check your connection or sign in again.'}
         </p>
-        {onRefresh && (
-          <button type="button" className="figma-btn-primary" onClick={onRefresh} style={{ padding: '8px 16px', fontSize: '13px' }}>
+        {fetchFindings && (
+          <button type="button" className="figma-btn-primary" onClick={() => fetchFindings()} style={{ padding: '8px 16px', fontSize: '13px' }}>
             Retry
           </button>
         )}

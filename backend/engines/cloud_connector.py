@@ -22,12 +22,22 @@ LOCALSTACK_ENDPOINT = os.environ.get("LOCALSTACK_ENDPOINT", "http://localhost:45
 CLOUD_PROVIDER = os.environ.get("CLOUD_PROVIDER", "auto").lower()  # "aws", "localstack", "auto"
 
 _LS_STATUS_CACHE = {"running": False, "last_checked": 0.0}
+import threading
+
 _CACHE_TTL_SECONDS = 15.0
 
-# In-memory scan cache to avoid AWS API throttling and deliver ultra-fast dashboard queries
+# In-memory scan cache and single-flight locks to prevent duplicate concurrent AWS API scans
 _SCAN_CACHE: Dict[str, Dict[str, Any]] = {}
+_SCAN_LOCKS_GUARD = threading.Lock()
+_SCAN_LOCKS: Dict[str, threading.Lock] = {}
 
-def _get_from_cache(key: str, ttl_seconds: float = 45.0) -> Optional[Any]:
+def _get_scan_lock(key: str) -> threading.Lock:
+    with _SCAN_LOCKS_GUARD:
+        if key not in _SCAN_LOCKS:
+            _SCAN_LOCKS[key] = threading.Lock()
+        return _SCAN_LOCKS[key]
+
+def _get_from_cache(key: str, ttl_seconds: float = 120.0) -> Optional[Any]:
     cached = _SCAN_CACHE.get(key)
     if cached and (time.time() - cached.get("timestamp", 0) < ttl_seconds):
         return cached.get("data")
@@ -40,8 +50,10 @@ def clear_scan_cache(org_id: Optional[str] = None):
     global _SCAN_CACHE
     if org_id:
         _SCAN_CACHE = {k: v for k, v in _SCAN_CACHE.items() if not k.startswith(f"{org_id}_")}
+        _PROBE_CACHE.pop(org_id, None)
     else:
         _SCAN_CACHE.clear()
+        _PROBE_CACHE.clear()
 
 from engines.db import save_tenant_cloud_connection, get_tenant_cloud_connection, delete_tenant_cloud_connection
 
@@ -201,12 +213,21 @@ def get_cloud_client(service: str, region: Optional[str] = None, org_id: Optiona
     raise ValueError("No active cloud credentials configured. Please connect your AWS account.")
 
 
+_PROBE_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_PROBE_CACHE_TTL_SEC = 60.0
+
+
 def probe_cloud_connectivity(force_refresh: bool = False, org_id: Optional[str] = None) -> Dict[str, Any]:
     """
     Live connectivity probe for AWS scoped strictly to the current organization tenant.
     Never uses ambient server credentials.
     """
     start_time = time.time()
+    cache_key = org_id or "__anon__"
+    if not force_refresh and cache_key in _PROBE_CACHE:
+        cached_at, cached_val = _PROBE_CACHE[cache_key]
+        if (start_time - cached_at) < _PROBE_CACHE_TTL_SEC:
+            return cached_val
 
     # Dedicated demo showcase organization support
     if org_id == "org_demo":
@@ -260,7 +281,7 @@ def probe_cloud_connectivity(force_refresh: bool = False, org_id: Optional[str] 
         sts = boto3.client("sts", aws_access_key_id=key_id, aws_secret_access_key=sec_key, region_name=reg)
         identity = sts.get_caller_identity()
         latency = round((time.time() - start_time) * 1000, 2)
-        return {
+        res = {
             "status": "CONNECTED",
             "provider": tenant_conn.get("provider", "aws"),
             "auth_mode": tenant_conn.get("auth_mode", "direct_keys"),
@@ -272,6 +293,8 @@ def probe_cloud_connectivity(force_refresh: bool = False, org_id: Optional[str] 
             "message": f"Connected: AWS Account {identity.get('Account')} ({latency}ms)",
             "timestamp": datetime.now(timezone.utc).isoformat()
         }
+        _PROBE_CACHE[cache_key] = (time.time(), res)
+        return res
     except Exception as e:
         return {
             "status": "ERROR",
@@ -292,16 +315,31 @@ def fetch_live_cloudtrail_events(
 ) -> List[Dict[str, Any]]:
     """
     Fetches real-time management events directly from AWS CloudTrail via boto3 lookup_events.
-    Supports multi-day and multi-month historical windows (24h, 7d, 30d, 60d, 90d),
-    pagination (up to 2,000 events), caching to prevent throttling, and service filtering.
-    Transforms raw AWS CloudTrail events into RAM Antivirus unified security event objects.
+    Uses single-flight locking and 120s caching to prevent duplicate concurrent scans.
     """
     tw = (time_window or "24h").lower().strip()
     cache_key = f"{org_id or 'default'}_cloudtrail_{max_events}_{service_filter or 'all'}_{tw}"
     if not force_refresh:
-        cached = _get_from_cache(cache_key, ttl_seconds=30.0)
+        cached = _get_from_cache(cache_key, ttl_seconds=120.0)
         if cached is not None:
             return cached
+    with _get_scan_lock(cache_key):
+        if not force_refresh:
+            cached = _get_from_cache(cache_key, ttl_seconds=120.0)
+            if cached is not None:
+                return cached
+        return _fetch_live_cloudtrail_events_uncached(max_events, org_id, force_refresh, service_filter, time_window)
+
+
+def _fetch_live_cloudtrail_events_uncached(
+    max_events: int = 100,
+    org_id: Optional[str] = None,
+    force_refresh: bool = False,
+    service_filter: Optional[str] = None,
+    time_window: str = "24h"
+) -> List[Dict[str, Any]]:
+    tw = (time_window or "24h").lower().strip()
+    cache_key = f"{org_id or 'default'}_cloudtrail_{max_events}_{service_filter or 'all'}_{tw}"
 
     import boto3
     from datetime import datetime, timezone, timedelta
@@ -423,16 +461,24 @@ def fetch_live_cloudtrail_events(
 
 def run_production_cspm_scan(org_id: Optional[str] = None, force_refresh: bool = False) -> List[Dict[str, Any]]:
     """
-    Executes a comprehensive, production-grade CSPM scan across AWS resources:
-    1. S3: Public Access Blocks, bucket ACLs, default bucket encryption.
-    2. EC2: Security Groups allowing 0.0.0.0/0 on SSH/RDP/Databases, unencrypted EBS.
-    3. RDS: Storage encryption, public accessibility.
+    Executes a comprehensive, production-grade CSPM scan across AWS resources
+    with single-flight locking and 120s caching.
     """
     cache_key = f"{org_id or 'default'}_cspm"
     if not force_refresh:
-        cached = _get_from_cache(cache_key, ttl_seconds=45.0)
+        cached = _get_from_cache(cache_key, ttl_seconds=120.0)
         if cached is not None:
             return cached
+    with _get_scan_lock(cache_key):
+        if not force_refresh:
+            cached = _get_from_cache(cache_key, ttl_seconds=120.0)
+            if cached is not None:
+                return cached
+        return _run_production_cspm_scan_uncached(org_id, force_refresh)
+
+
+def _run_production_cspm_scan_uncached(org_id: Optional[str] = None, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    cache_key = f"{org_id or 'default'}_cspm"
 
     results: List[Dict[str, Any]] = []
 
@@ -578,16 +624,24 @@ def run_production_cspm_scan(org_id: Optional[str] = None, force_refresh: bool =
 
 def run_production_ciem_scan(org_id: Optional[str] = None, force_refresh: bool = False) -> List[Dict[str, Any]]:
     """
-    Executes a production-grade CIEM scan across AWS IAM:
-    1. Root Account: Check account MFA status.
-    2. Users: Check AdministratorAccess, missing MFA, and stale access keys (>90 days).
-    3. Roles: Wildcard Action/Resource statements in attached and inline policies.
+    Executes a production-grade CIEM scan across AWS IAM
+    with single-flight locking and 120s caching.
     """
     cache_key = f"{org_id or 'default'}_ciem"
     if not force_refresh:
-        cached = _get_from_cache(cache_key, ttl_seconds=45.0)
+        cached = _get_from_cache(cache_key, ttl_seconds=120.0)
         if cached is not None:
             return cached
+    with _get_scan_lock(cache_key):
+        if not force_refresh:
+            cached = _get_from_cache(cache_key, ttl_seconds=120.0)
+            if cached is not None:
+                return cached
+        return _run_production_ciem_scan_uncached(org_id, force_refresh)
+
+
+def _run_production_ciem_scan_uncached(org_id: Optional[str] = None, force_refresh: bool = False) -> List[Dict[str, Any]]:
+    cache_key = f"{org_id or 'default'}_ciem"
 
     results: List[Dict[str, Any]] = []
 

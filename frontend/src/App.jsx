@@ -44,8 +44,8 @@ import { Toast, ErrorBoundary } from './components/SharedComponents';
 import { API_URL, WS_URL, WS_SUPPORTED } from './config';
 import './index.css';
 
-// Global timeout so requests never hang indefinitely
-axios.defaults.timeout = 15000;
+// Global timeout accommodating live multi-region AWS telemetry scans
+axios.defaults.timeout = 45000;
 
 // Centralized Axios interceptor attaching Bearer token for all authenticated requests
 axios.interceptors.request.use(

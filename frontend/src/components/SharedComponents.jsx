@@ -118,7 +118,14 @@ export class ErrorBoundary extends React.Component {
           </p>
           <button
             className="figma-btn-primary"
-            onClick={() => this.setState({ hasError: false, error: null })}
+            onClick={() => {
+              const msg = String(this.state.error?.message || this.state.error || '');
+              if (msg.includes('dynamically imported module') || msg.includes('ChunkLoadError') || msg.includes('Loading chunk')) {
+                window.location.reload();
+              } else {
+                this.setState({ hasError: false, error: null });
+              }
+            }}
             style={{ fontSize: '12.5px', padding: '7px 16px', cursor: 'pointer' }}
           >
             Reload Section
