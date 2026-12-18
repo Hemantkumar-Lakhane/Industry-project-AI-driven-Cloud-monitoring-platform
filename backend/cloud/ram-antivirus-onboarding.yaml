@@ -9,7 +9,7 @@ Parameters:
   RAMAntivirusPlatformAccountId:
     Type: String
     Description: The 12-digit AWS Account ID hosting the RAM Antivirus platform.
-    Default: '123456789012'
+    Default: '774583833149'
     AllowedPattern: '^[0-9]{12}$'
     ConstraintDescription: Must be a valid 12-digit AWS Account ID.
 

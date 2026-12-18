@@ -833,6 +833,21 @@ const DataSourcesTab = ({ showToast }) => {
               <>
                 {activeProvider === 'gcp' && (
                   <div style={{ backgroundColor: 'var(--surface-muted)', padding: '16px', borderRadius: '8px', marginBottom: '18px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        Create a read-only Service Account (<code>Viewer</code> role) or upload an existing JSON key.
+                      </span>
+                      <a
+                        href="https://console.cloud.google.com/iam-admin/serviceaccounts/create"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="figma-btn-primary"
+                        style={{ fontSize: '11.5px', padding: '5px 10px', gap: '5px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <ExternalLink size={12} />
+                        1-Click Open GCP Console
+                      </a>
+                    </div>
                     <div style={{
                       border: '1.5px dashed #38bdf8',
                       borderRadius: '8px',
@@ -952,6 +967,21 @@ const DataSourcesTab = ({ showToast }) => {
 
                 {activeProvider === 'azure' && (
                   <div style={{ backgroundColor: 'var(--surface-muted)', padding: '16px', borderRadius: '8px', marginBottom: '18px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                      <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        Register a read-only Entra ID app with <code>Reader</code> access on your subscription.
+                      </span>
+                      <a
+                        href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="figma-btn-primary"
+                        style={{ fontSize: '11.5px', padding: '5px 10px', gap: '5px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                      >
+                        <ExternalLink size={12} />
+                        1-Click Open Azure Portal
+                      </a>
+                    </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '10px' }}>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         <label style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
@@ -1350,18 +1380,31 @@ const DataSourcesTab = ({ showToast }) => {
                   {/* Option 3: Enterprise IAM Role */}
                   {authMode === 'sts_assumerole' && (
                     <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
                         <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                           Assumes a read-only IAM role in your AWS account using AWS STS.
                         </span>
-                        <button
-                          className="figma-btn-secondary"
-                          onClick={handleDownloadCfnTemplate}
-                          style={{ fontSize: '11px', padding: '4px 8px', gap: '4px' }}
-                        >
-                          <Download size={12} />
-                          Download CloudFormation (.yaml)
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <a
+                            href={`https://console.aws.amazon.com/cloudformation/home?region=${encodeURIComponent(awsForm.region || 'ap-southeast-2')}#/stacks/quickcreate?templateURL=${encodeURIComponent('https://d3sa9ma9swl1ef.cloudfront.net/ram-antivirus-onboarding.yaml')}&stackName=RAM-Antivirus-ReadOnly-Audit&param_RAMAntivirusPlatformAccountId=774583833149&param_ExternalId=${encodeURIComponent(awsForm.external_id || 'RAM-ANTIVIRUS-ENTERPRISE-TENANT-001')}&param_RoleName=${encodeURIComponent(awsForm.role_name || 'RAMAntivirusAuditRole')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="figma-btn-primary"
+                            style={{ fontSize: '11.5px', padding: '5px 10px', gap: '5px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                          >
+                            <ExternalLink size={12} />
+                            1-Click Launch AWS Stack
+                          </a>
+                          <button
+                            type="button"
+                            className="figma-btn-secondary"
+                            onClick={handleDownloadCfnTemplate}
+                            style={{ fontSize: '11px', padding: '4px 8px', gap: '4px' }}
+                          >
+                            <Download size={12} />
+                            Download (.yaml)
+                          </button>
+                        </div>
                       </div>
 
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '10px' }}>
