@@ -181,25 +181,32 @@
 .driver-popover.ram-driver-popover button.driver-popover-prev-btn,
 .driver-popover.ram-driver-popover button.driver-popover-next-btn,
 .driver-popover.ram-driver-popover button.ram-driver-skip-btn {
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  padding: 7px 12px;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  padding: 7px 14px !important;
   cursor: pointer;
-  text-shadow: none;
+  text-shadow: none !important;
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.driver-popover.ram-driver-popover button.driver-popover-prev-btn {
+.driver-popover.ram-driver-popover button.driver-popover-skip-btn {
   margin-right: auto;
+  background-color: transparent !important;
+  color: var(--text-tertiary, #667085) !important;
+  border: 1px solid transparent !important;
+  padding: 7px 10px !important;
 }
 
-.driver-popover.ram-driver-popover button.driver-popover-prev-btn,
-.driver-popover.ram-driver-popover button.driver-popover-skip-btn {
-  background-color: var(--surface-muted, #f4f5f7);
-  color: var(--text-secondary, #475467);
-  border: 1px solid var(--border-strong, #d0d5dd);
+.driver-popover.ram-driver-popover button.driver-popover-prev-btn {
+  background-color: var(--surface-muted, #f4f5f7) !important;
+  color: var(--text-secondary, #475467) !important;
+  border: 1px solid var(--border-strong, #d0d5dd) !important;
 }
 
 .driver-popover.ram-driver-popover button.driver-popover-prev-btn:hover,

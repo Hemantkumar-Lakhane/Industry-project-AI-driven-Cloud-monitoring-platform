@@ -10,6 +10,7 @@ import WaveLoader from './ui/WaveLoader';
 import awsIconUrl from '../assets/connectors/aws-icon.svg';
 import gcpIconUrl from '../assets/connectors/gcp-icon.svg';
 import azureIconUrl from '../assets/connectors/azure-icon.svg';
+import cloudStatusBadgeUrl from '../assets/connectors/cloud-status-badge.webp';
 
 // No internal connector configs needed for company-facing UI
 
@@ -35,7 +36,7 @@ const DataSourcesTab = ({ showToast }) => {
   const [cloudProbe, setCloudProbe] = useState(null);
   const [providerProbes, setProviderProbes] = useState({ aws: null, gcp: null, azure: null });
   const [activeProvider, setActiveProvider] = useState('aws');
-  const [cloudLoading, setCloudLoading] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(true);
   // Default to direct AWS credentials
   const [authMode, setAuthMode] = useState('direct_keys');
   const [showGuide, setShowGuide] = useState(false);
@@ -391,6 +392,7 @@ const DataSourcesTab = ({ showToast }) => {
 
   // General connection test for other sources
 
+  const isCheckingInitial = cloudLoading && cloudProbe === null;
   const isAwsConnected = cloudProbe?.status === 'CONNECTED';
 
   const gcpProbe = providerProbes.gcp;
@@ -406,13 +408,13 @@ const DataSourcesTab = ({ showToast }) => {
       name: 'Amazon Web Services (AWS)',
       iconUrl: awsIconUrl,
       type: 'Cloud Posture, IAM & Activity Stream',
-      status: cloudProbe?.status || 'NOT_CONNECTED',
+      status: cloudProbe?.status || (isCheckingInitial ? 'CHECKING' : 'NOT_CONNECTED'),
       connected: isAwsConnected,
       latency: cloudProbe?.latency_ms ? `${cloudProbe.latency_ms} ms` : isAwsConnected ? 'Live' : null,
       detail: isAwsConnected && cloudProbe?.account_id
         ? `Account ${cloudProbe.account_id} · Region ${cloudProbe.region || 'ap-southeast-2'}`
         : 'Connect with read-only IAM keys, CSV upload, or an IAM Role.',
-      badge: isAwsConnected ? 'Connected' : 'Not Connected',
+      badge: isCheckingInitial ? 'Checking...' : isAwsConnected ? 'Connected' : 'Not Connected',
       isAws: true,
       available: true
     },
@@ -422,13 +424,13 @@ const DataSourcesTab = ({ showToast }) => {
       name: 'Google Cloud Platform (GCP)',
       iconUrl: gcpIconUrl,
       type: 'Project IAM, Storage & Cloud Logging',
-      status: gcpProbe?.status || 'NOT_CONNECTED',
+      status: gcpProbe?.status || (isCheckingInitial ? 'CHECKING' : 'NOT_CONNECTED'),
       connected: isGcpConnected,
       latency: gcpProbe?.latency_ms ? `${gcpProbe.latency_ms} ms` : isGcpConnected ? 'Live' : null,
       detail: isGcpConnected && gcpProbe?.account_id
         ? `Project ${gcpProbe.account_id} · ${gcpProbe.client_email || 'Service Account'}`
         : 'Connect using a read-only Service Account JSON key file.',
-      badge: isGcpConnected ? 'Connected' : 'Not Connected',
+      badge: isCheckingInitial ? 'Checking...' : isGcpConnected ? 'Connected' : 'Not Connected',
       isAws: false,
       available: true
     },
@@ -438,13 +440,13 @@ const DataSourcesTab = ({ showToast }) => {
       name: 'Microsoft Azure',
       iconUrl: azureIconUrl,
       type: 'Entra ID, Storage & NSG Posture',
-      status: azureProbe?.status || 'NOT_CONNECTED',
+      status: azureProbe?.status || (isCheckingInitial ? 'CHECKING' : 'NOT_CONNECTED'),
       connected: isAzureConnected,
       latency: azureProbe?.latency_ms ? `${azureProbe.latency_ms} ms` : isAzureConnected ? 'Live' : null,
       detail: isAzureConnected && azureProbe?.account_id
         ? `Subscription ${azureProbe.account_id}`
         : 'Connect via Microsoft Entra ID App Registration (Service Principal).',
-      badge: isAzureConnected ? 'Connected' : 'Not Connected',
+      badge: isCheckingInitial ? 'Checking...' : isAzureConnected ? 'Connected' : 'Not Connected',
       isAws: false,
       available: true
     }
@@ -468,24 +470,34 @@ const DataSourcesTab = ({ showToast }) => {
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div style={{
-            width: '40px',
-            height: '40px',
+            width: '42px',
+            height: '42px',
             borderRadius: '10px',
-            backgroundColor: isAwsConnected ? 'var(--success-bg)' : 'var(--accent-orange-subtle)',
-            color: isAwsConnected ? 'var(--success-color)' : 'var(--accent-orange)',
+            overflow: 'hidden',
+            border: '1px solid var(--border-subtle)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0
           }}>
-            <Cloud size={20} />
+            <img
+              src={cloudStatusBadgeUrl}
+              alt="Cloud Security Status"
+              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            />
           </div>
           <div>
             <h4 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-              {isAwsConnected ? 'AWS Cloud Connected' : 'Connect Your Cloud Environment'}
+              {isCheckingInitial
+                ? 'Checking Cloud Connections...'
+                : isAwsConnected
+                ? 'AWS Cloud Connected'
+                : 'Connect Your Cloud Environment'}
             </h4>
             <p style={{ margin: '3px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {isAwsConnected
+              {isCheckingInitial
+                ? 'Verifying your connected AWS, GCP, and Azure environments...'
+                : isAwsConnected
                 ? `Monitoring AWS Account ${cloudProbe?.account_id || ''} in ${cloudProbe?.region || 'ap-southeast-2'}.`
                 : 'Link your AWS account using Access Keys (CSV upload) or a read-only IAM Role.'}
             </p>
@@ -510,7 +522,11 @@ const DataSourcesTab = ({ showToast }) => {
           Cloud Providers
         </h3>
         <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-          {connectedCount > 0 ? `${connectedCount} account${connectedCount === 1 ? '' : 's'} connected` : 'No accounts connected yet'}
+          {isCheckingInitial
+            ? 'Checking status...'
+            : connectedCount > 0
+            ? `${connectedCount} account${connectedCount === 1 ? '' : 's'} connected`
+            : 'No accounts connected yet'}
         </span>
       </div>
 
@@ -595,18 +611,19 @@ const DataSourcesTab = ({ showToast }) => {
               gap: '10px'
             }}>
               <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-                {s.latency ? `Response: ${s.latency}` : s.available ? 'Ready to link' : 'In development'}
+                {isCheckingInitial ? 'Checking status...' : s.latency ? `Response: ${s.latency}` : s.available ? 'Ready to link' : 'In development'}
               </span>
 
               {s.available ? (
                 <button
                   type="button"
                   data-tour-id={`cloud-connect-${s.id}`}
-                  className={s.connected ? 'figma-btn-secondary' : 'figma-btn-primary'}
+                  className={isCheckingInitial || s.connected ? 'figma-btn-secondary' : 'figma-btn-primary'}
+                  disabled={isCheckingInitial}
                   onClick={() => handleOpenSettings(s.name)}
                   style={{ padding: '7px 14px', fontSize: '12.5px', fontWeight: 600 }}
                 >
-                  {s.connected ? `Manage ${s.shortLabel}` : `Connect ${s.shortLabel} →`}
+                  {isCheckingInitial ? 'Checking...' : s.connected ? `Manage ${s.shortLabel}` : `Connect ${s.shortLabel} →`}
                 </button>
               ) : (
                 <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)' }}>

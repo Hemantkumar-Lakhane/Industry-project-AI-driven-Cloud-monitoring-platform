@@ -307,14 +307,17 @@ const App = () => {
     }
   };
 
-  const fetchEventsWithParams = async (limit = 100, service = null, timeWindow = '24h') => {
+  const eventsReqIdRef = useRef(0);
+
+  const fetchEventsWithParams = async (limit = 250, service = null, timeWindow = '24h') => {
+    const reqId = ++eventsReqIdRef.current;
     try {
       const params = new URLSearchParams();
       if (limit) params.append('limit', limit);
       if (service && service !== 'all') params.append('service', service);
       if (timeWindow) params.append('time_window', timeWindow);
       const res = await axios.get(`${API_URL}/events?${params.toString()}`);
-      if (res.data?.data) {
+      if (reqId === eventsReqIdRef.current && res.data?.data) {
         setData(prev => ({ ...prev, events: res.data.data }));
       }
     } catch (e) {

@@ -609,7 +609,7 @@ const OverviewTab = ({
             Total Events
           </div>
           <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '4px' }}>
-            {data?.summary?.threats?.total_analyzed ?? totalEventVolume}
+            {(totalEventVolume || data?.summary?.threats?.total_analyzed || 0).toLocaleString()}
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
             Raw logs ingested & parsed
@@ -1386,7 +1386,7 @@ const OverviewTab = ({
 
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '12.5px', marginTop: '4px' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Total events evaluated</span>
-              <span style={{ fontWeight: 500 }}>{data?.summary?.threats?.total_analyzed ?? totalEventVolume}</span>
+              <span style={{ fontWeight: 500 }}>{(totalEventVolume || data?.summary?.threats?.total_analyzed || 0).toLocaleString()}</span>
             </div>
             <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Real-time event stream verified</span>
           </div>
