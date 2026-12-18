@@ -18,6 +18,136 @@ import uuid
 import webbrowser
 
 PORT = 8090
+STRATUS_JOBS = {}
+STRATUS_LOCK = threading.Lock()
+
+
+class ThreadingTCPServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def _run_http_probe(job_id, target_url, mode):
+    try:
+        base = target_url.rstrip("/")
+        if mode == "__real_c1_bruteforce__":
+            login_url = f"{base}/api/auth/login"
+            for i in range(1, 9):
+                req = urllib.request.Request(
+                    login_url,
+                    data=json.dumps({"username": "cloud_operator", "password": f"WrongPass!{i}"}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        code = r.status
+                except urllib.error.HTTPError as he:
+                    code = he.code
+                with STRATUS_LOCK:
+                    STRATUS_JOBS[job_id]["logs"].append(f"  [{i}/8] POST {login_url} -> HTTP {code}")
+                time.sleep(0.15)
+        elif mode == "__real_c8_ratelimit__":
+            health_url = f"{base}/healthz"
+            for i in range(1, 16):
+                req = urllib.request.Request(health_url, method="GET")
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        code = r.status
+                except urllib.error.HTTPError as he:
+                    code = he.code
+                with STRATUS_LOCK:
+                    STRATUS_JOBS[job_id]["logs"].append(f"  [{i}/15] GET {health_url} -> HTTP {code}")
+        elif mode == "__real_c11_bola_ssrf__":
+            for path in ["/api/users", "/api/incidents/nonexistent-id", "/api/cloud/status"]:
+                url = f"{base}{path}"
+                req = urllib.request.Request(url, method="GET")
+                try:
+                    with urllib.request.urlopen(req, timeout=10) as r:
+                        code = r.status
+                except urllib.error.HTTPError as he:
+                    code = he.code
+                with STRATUS_LOCK:
+                    STRATUS_JOBS[job_id]["logs"].append(f"  GET {url} -> HTTP {code} (auth enforced if 401/403)")
+    except Exception as e:
+        with STRATUS_LOCK:
+            STRATUS_JOBS[job_id]["error"] = str(e)
+    finally:
+        with STRATUS_LOCK:
+            STRATUS_JOBS[job_id]["done"] = True
+
+
+def _run_stratus_job(job_id, stratus_bin, tech_id, env, target_url=""):
+    if tech_id in ("__real_c1_bruteforce__", "__real_c8_ratelimit__", "__real_c11_bola_ssrf__"):
+        _run_http_probe(job_id, target_url, tech_id)
+        return
+
+    aws_cli_map = {
+        "__real_c4_suspicious_api__": [
+            ["aws", "secretsmanager", "list-secrets", "--output", "json"],
+            ["aws", "sts", "get-caller-identity", "--output", "json"],
+            ["aws", "organizations", "describe-organization", "--output", "json"],
+        ],
+        "__real_c7_recon__": [
+            ["aws", "iam", "list-users", "--output", "json"],
+            ["aws", "iam", "list-roles", "--output", "json"],
+            ["aws", "ec2", "describe-instances", "--output", "json"],
+            ["aws", "ec2", "describe-security-groups", "--output", "json"],
+            ["aws", "s3api", "list-buckets", "--output", "json"],
+            ["aws", "cloudtrail", "describe-trails", "--output", "json"],
+        ],
+        "__real_c9_crypto_probe__": [
+            ["aws", "ec2", "describe-instance-types", "--instance-types", "p3.8xlarge", "--output", "json"],
+            ["aws", "ec2", "describe-instances", "--output", "json"],
+        ],
+        "__real_c10_eks_recon__": [
+            ["aws", "eks", "list-clusters", "--output", "json"],
+            ["aws", "ecs", "list-clusters", "--output", "json"],
+            ["aws", "ecr", "describe-repositories", "--output", "json"],
+        ],
+        "__real_c13_rds_probe__": [
+            ["aws", "rds", "describe-db-instances", "--output", "json"],
+            ["aws", "rds", "describe-db-snapshots", "--output", "json"],
+            ["aws", "dynamodb", "list-tables", "--output", "json"],
+        ],
+    }
+
+    if tech_id in aws_cli_map:
+        cmds = aws_cli_map[tech_id]
+    elif tech_id == "__cleanup_all__":
+        cmds = [[stratus_bin, "cleanup", "--all"]]
+    else:
+        cmds = [
+            [stratus_bin, "warmup", tech_id],
+            [stratus_bin, "detonate", tech_id],
+            [stratus_bin, "cleanup", tech_id],
+        ]
+    try:
+        for cmd in cmds:
+            with STRATUS_LOCK:
+                STRATUS_JOBS[job_id]["logs"].append(f"$ {' '.join(cmd)}")
+            proc = subprocess.Popen(
+                cmd,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            for line in proc.stdout:
+                cleaned = line.rstrip()
+                if cleaned:
+                    with STRATUS_LOCK:
+                        STRATUS_JOBS[job_id]["logs"].append(f"  {cleaned}")
+            rc = proc.wait(timeout=180)
+            with STRATUS_LOCK:
+                STRATUS_JOBS[job_id]["logs"].append(f"  [exit {rc}]")
+    except Exception as e:
+        with STRATUS_LOCK:
+            STRATUS_JOBS[job_id]["error"] = str(e)
+    finally:
+        with STRATUS_LOCK:
+            STRATUS_JOBS[job_id]["done"] = True
 
 HTML_PAGE = r"""<!DOCTYPE html>
 <html lang="en">
@@ -217,18 +347,22 @@ HTML_PAGE = r"""<!DOCTYPE html>
       { id: 'crypto', code: 'DET-CM-12', title: 'EC2 Cryptomining', desc: 'GPU p3.8xlarge RunInstances spike.', extraLabel: 'Target IAM User', extraDefault: 'ci-deploy-bot', cta: 'Configure & Run' }
     ];
     const STRATUS_TESTS = [
-      { id: 'aws.initial-access.console-login-without-mfa', code: 'C2 / DET-ATO-07', title: 'Console Login Without MFA', desc: 'Real AWS ConsoleLogin without MFA on temp IAM user.', cta: 'Detonate on AWS' },
-      { id: 'aws.persistence.iam-create-admin-user', code: 'C3 / DET-PE-03', title: 'Create Admin IAM User', desc: 'Real AWS CreateUser + AdministratorAccess attach.', cta: 'Detonate on AWS' },
-      { id: 'aws.persistence.iam-backdoor-user', code: 'C3 / DET-PE-03', title: 'IAM Access Key Backdoor', desc: 'Real AWS CreateAccessKey on temporary IAM user.', cta: 'Detonate on AWS' },
-      { id: 'aws.persistence.iam-backdoor-role', code: 'C3 / DET-PE-03', title: 'Backdoor IAM Role', desc: 'Real AWS UpdateAssumeRolePolicy on temporary role.', cta: 'Detonate on AWS' },
-      { id: 'aws.credential-access.secretsmanager-batch-retrieve-secrets', code: 'C4 / DET-API-09', title: 'Batch Secrets Retrieval', desc: 'Real AWS BatchGetSecretValue enumeration.', cta: 'Detonate on AWS' },
-      { id: 'aws.exfiltration.ec2-security-group-open-port-22-ingress', code: 'C5 / CSPM', title: 'Open Port 22 Security Group', desc: 'Real AWS AuthorizeSecurityGroupIngress 0.0.0.0/0:22.', cta: 'Detonate on AWS' },
-      { id: 'aws.exfiltration.s3-backdoor-bucket-policy', code: 'C6 / DET-EX-02', title: 'S3 Backdoor Bucket Policy', desc: 'Real AWS PutBucketPolicy on temporary empty bucket.', cta: 'Detonate on AWS' },
-      { id: 'aws.impact.s3-ransomware-batch-deletion', code: 'C12 / RANSOMWARE', title: 'S3 Ransomware Deletion', desc: 'Real AWS batch DeleteObjects on temp empty bucket.', cta: 'Detonate on AWS' },
-      { id: 'aws.persistence.lambda-backdoor-function', code: 'C14 / SERVERLESS', title: 'Backdoor Lambda Function', desc: 'Real AWS AddPermission resource policy on temp Lambda.', cta: 'Detonate on AWS' },
-      { id: 'aws.persistence.lambda-layer-extension', code: 'C15 / SUPPLY-CHAIN', title: 'Malicious Lambda Layer', desc: 'Real AWS PublishLayerVersion + UpdateFunctionConfig.', cta: 'Detonate on AWS' },
-      { id: 'aws.defense-evasion.cloudtrail-stop', code: 'C16 / DET-DT-08', title: 'Stop CloudTrail Trail', desc: 'Real AWS StopLogging on a temporary Stratus trail.', cta: 'Detonate on AWS' },
-      { id: 'aws.defense-evasion.cloudtrail-delete', code: 'C16 / DET-DT-08', title: 'Delete CloudTrail Trail', desc: 'Real AWS DeleteTrail on a temporary Stratus trail.', cta: 'Detonate on AWS' }
+      { id: '__real_c1_bruteforce__', code: 'C1 / REAL HTTP', title: 'Brute Force Login', desc: 'Sends 8 real failed POST /api/auth/login attempts to Target URL.', cta: 'Attack Target URL' },
+      { id: 'aws.initial-access.console-login-without-mfa', code: 'C2 / STRATUS AWS', title: 'Account Takeover (No MFA)', desc: 'Real AWS ConsoleLogin without MFA (needs write perms).', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.iam-create-admin-user', code: 'C3 / STRATUS AWS', title: 'IAM Privilege Escalation', desc: 'Real AWS CreateUser + AdministratorAccess (needs write perms).', cta: 'Detonate on AWS' },
+      { id: '__real_c4_suspicious_api__', code: 'C4 / REAL AWS', title: 'Suspicious API Sweep', desc: 'Real AWS SecretsManager/STS/Organizations API burst.', cta: 'Fire Real AWS Calls' },
+      { id: 'aws.exfiltration.ec2-security-group-open-port-22-ingress', code: 'C5 / STRATUS AWS', title: 'Open Port 22 Misconfig', desc: 'Real AWS AuthorizeSecurityGroupIngress 0.0.0.0/0:22.', cta: 'Detonate on AWS' },
+      { id: 'aws.exfiltration.s3-backdoor-bucket-policy', code: 'C6 / STRATUS AWS', title: 'S3 Data Exfiltration Policy', desc: 'Real AWS PutBucketPolicy on temporary empty bucket.', cta: 'Detonate on AWS' },
+      { id: '__real_c7_recon__', code: 'C7 / REAL AWS', title: 'Cloud Recon Sweep', desc: 'Real AWS IAM/EC2/S3/CloudTrail enumeration calls.', cta: 'Fire Real AWS Calls' },
+      { id: '__real_c8_ratelimit__', code: 'C8 / REAL HTTP', title: 'Rate-Limit / Burst Probe', desc: '15 rapid GET /healthz requests to verify live rate limiting.', cta: 'Attack Target URL' },
+      { id: '__real_c9_crypto_probe__', code: 'C9 / REAL AWS', title: 'GPU / EC2 Recon Probe', desc: 'Real AWS EC2 p3.8xlarge & instance enumeration (zero cost).', cta: 'Fire Real AWS Calls' },
+      { id: '__real_c10_eks_recon__', code: 'C10 / REAL AWS', title: 'Container / EKS / ECS Recon', desc: 'Real AWS EKS, ECS & ECR cluster/repo enumeration.', cta: 'Fire Real AWS Calls' },
+      { id: '__real_c11_bola_ssrf__', code: 'C11 / REAL HTTP', title: 'BOLA / Auth Access Probe', desc: 'Real unauthenticated GET probes on protected API routes.', cta: 'Attack Target URL' },
+      { id: 'aws.impact.s3-ransomware-batch-deletion', code: 'C12 / STRATUS AWS', title: 'S3 Ransomware Deletion', desc: 'Real AWS batch DeleteObjects on temp empty bucket.', cta: 'Detonate on AWS' },
+      { id: '__real_c13_rds_probe__', code: 'C13 / REAL AWS', title: 'Database / RDS / DynamoDB Recon', desc: 'Real AWS RDS instances, snapshots & DynamoDB table sweep.', cta: 'Fire Real AWS Calls' },
+      { id: 'aws.persistence.lambda-backdoor-function', code: 'C14 / STRATUS AWS', title: 'Serverless Lambda Backdoor', desc: 'Real AWS AddPermission resource policy on temp Lambda.', cta: 'Detonate on AWS' },
+      { id: 'aws.persistence.lambda-layer-extension', code: 'C15 / STRATUS AWS', title: 'Supply Chain Lambda Layer', desc: 'Real AWS PublishLayerVersion + UpdateFunctionConfig.', cta: 'Detonate on AWS' },
+      { id: 'aws.defense-evasion.cloudtrail-stop', code: 'C16 / STRATUS AWS', title: 'Defense Tampering (StopTrail)', desc: 'Real AWS StopLogging on a temporary Stratus trail.', cta: 'Detonate on AWS' }
     ];
 
     let pendingTest = null;
@@ -277,20 +411,45 @@ HTML_PAGE = r"""<!DOCTYPE html>
       const region = document.getElementById('stratusRegion').value.trim() || 'ap-southeast-2';
       document.querySelectorAll('.atk-btn').forEach(b => b.disabled = true);
       appendLine(`\n[+] Stratus Red Team: ${label} (profile=${profile}, region=${region})`, 'c-amber');
+      appendLine('[...] Starting Stratus (first run downloads Terraform provider ~30-60s)...', 'c-dim');
+      term.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       try {
         const res = await fetch('/api/stratus', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ technique_id: techniqueId, profile, region })
+          body: JSON.stringify({
+            technique_id: techniqueId,
+            profile,
+            region,
+            target_url: document.getElementById('targetUrl').value.trim()
+          })
         });
         const data = await res.json();
-        rawBox.textContent = JSON.stringify(data, null, 2);
         if (data.error) {
           appendLine(`[!] ${data.error}`, 'c-red');
-        } else {
-          appendLine(`[OK] AWS Account: ${data.account_id}`, 'c-green');
-          (data.logs || []).forEach(line => appendLine(line, 'c-dim'));
-          appendLine('[DONE] CloudTrail delivers real AWS events in ~2-5 min. Refresh RAM Antivirus to inspect.', 'c-green');
+          rawBox.textContent = JSON.stringify(data, null, 2);
+          return;
+        }
+        appendLine(`[OK] AWS Account: ${data.account_id} (job=${data.job_id})`, 'c-green');
+        let seen = 0;
+        while (true) {
+          await new Promise(r => setTimeout(r, 700));
+          const stRes = await fetch('/api/stratus/status?job_id=' + encodeURIComponent(data.job_id));
+          const st = await stRes.json();
+          const logs = st.logs || [];
+          while (seen < logs.length) {
+            const ln = logs[seen++];
+            appendLine(ln, ln.includes('AccessDenied') || ln.includes('Error') ? 'c-red' : 'c-dim');
+          }
+          rawBox.textContent = JSON.stringify(st, null, 2);
+          if (st.error) {
+            appendLine(`[!] ${st.error}`, 'c-red');
+            break;
+          }
+          if (st.done) {
+            appendLine('[DONE] CloudTrail delivers real AWS events in ~2-5 min. Refresh RAM Antivirus to inspect.', 'c-green');
+            break;
+          }
         }
       } catch (e) {
         appendLine(`[!] Request failed: ${e.message}`, 'c-red');
@@ -489,53 +648,13 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(json.dumps(out).encode("utf-8"))
-        elif self.path == "/api/stratus":
-            length = int(self.headers.get("Content-Length", 0))
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
-            profile = (body.get("profile") or "sandbox-test").strip()
-            region = (body.get("region") or "ap-southeast-2").strip()
-            tech_id = (body.get("technique_id") or "").strip()
-
-            stratus_bin = shutil.which("stratus") or os.path.join(
-                os.environ.get("LOCALAPPDATA", ""), "Programs", "stratus", "stratus.exe"
-            )
-            if not stratus_bin or not os.path.exists(stratus_bin):
-                out = {"error": "stratus CLI not found. Follow docs/STRATUS_RED_TEAM_TESTING.md to install it."}
-            else:
-                env = os.environ.copy()
-                env["AWS_PROFILE"] = profile
-                env["AWS_REGION"] = region
-                try:
-                    sts = subprocess.run(
-                        ["aws", "sts", "get-caller-identity", "--output", "json"],
-                        env=env, capture_output=True, text=True, timeout=15
-                    )
-                    if sts.returncode != 0:
-                        out = {"error": f"AWS profile '{profile}' failed sts get-caller-identity: {sts.stderr.strip()}"}
-                    else:
-                        acct = json.loads(sts.stdout).get("Account", "")
-                        if acct == "774583833149":
-                            out = {"error": "BLOCKED: Account 774583833149 is the production RAM Antivirus hosting account."}
-                        else:
-                            logs = []
-                            cmds = (
-                                [[stratus_bin, "cleanup", "--all"]]
-                                if tech_id == "__cleanup_all__"
-                                else [
-                                    [stratus_bin, "warmup", tech_id],
-                                    [stratus_bin, "detonate", tech_id],
-                                    [stratus_bin, "cleanup", tech_id],
-                                ]
-                            )
-                            for cmd in cmds:
-                                proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
-                                logs.append(f"$ {' '.join(cmd)} (exit {proc.returncode})")
-                                for line in (proc.stdout + "\n" + proc.stderr).splitlines():
-                                    if line.strip():
-                                        logs.append(f"  {line}")
-                            out = {"account_id": acct, "logs": logs}
-                except Exception as e:
-                    out = {"error": str(e)}
+        elif self.path.startswith("/api/stratus/status"):
+            import urllib.parse
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            job_id = q.get("job_id", [""])[0]
+            with STRATUS_LOCK:
+                job = STRATUS_JOBS.get(job_id)
+                out = dict(job) if job else {"error": "Unknown job_id", "done": True}
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -598,12 +717,37 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
             profile = (body.get("profile") or "sandbox-test").strip()
             region = (body.get("region") or "ap-southeast-2").strip()
             tech_id = (body.get("technique_id") or "").strip()
+            target_url = (body.get("target_url") or "").strip()
 
             stratus_bin = shutil.which("stratus") or os.path.join(
                 os.environ.get("LOCALAPPDATA", ""), "Programs", "stratus", "stratus.exe"
             )
-            if not stratus_bin or not os.path.exists(stratus_bin):
+            is_real_builtin = tech_id in (
+                "__real_c1_bruteforce__",
+                "__real_c4_suspicious_api__",
+                "__real_c7_recon__",
+                "__real_c8_ratelimit__",
+                "__real_c9_crypto_probe__",
+                "__real_c10_eks_recon__",
+                "__real_c11_bola_ssrf__",
+                "__real_c13_rds_probe__",
+            )
+            is_http_only = tech_id in ("__real_c1_bruteforce__", "__real_c8_ratelimit__", "__real_c11_bola_ssrf__")
+            if not is_real_builtin and (not stratus_bin or not os.path.exists(stratus_bin)):
                 out = {"error": "stratus CLI not found. Follow docs/STRATUS_RED_TEAM_TESTING.md to install it."}
+            elif is_http_only:
+                if not target_url:
+                    out = {"error": "Please enter a Target RAM Antivirus URL at the top."}
+                else:
+                    job_id = uuid.uuid4().hex[:8]
+                    with STRATUS_LOCK:
+                        STRATUS_JOBS[job_id] = {"account_id": "HTTP-TARGET", "logs": [], "done": False, "error": None}
+                    threading.Thread(
+                        target=_run_stratus_job,
+                        args=(job_id, stratus_bin, tech_id, os.environ.copy(), target_url),
+                        daemon=True,
+                    ).start()
+                    out = {"job_id": job_id, "account_id": target_url}
             else:
                 env = os.environ.copy()
                 env["AWS_PROFILE"] = profile
@@ -620,23 +764,15 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
                         if acct == "774583833149":
                             out = {"error": "BLOCKED: Account 774583833149 is the production RAM Antivirus hosting account."}
                         else:
-                            logs = []
-                            cmds = (
-                                [[stratus_bin, "cleanup", "--all"]]
-                                if tech_id == "__cleanup_all__"
-                                else [
-                                    [stratus_bin, "warmup", tech_id],
-                                    [stratus_bin, "detonate", tech_id],
-                                    [stratus_bin, "cleanup", tech_id],
-                                ]
-                            )
-                            for cmd in cmds:
-                                proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
-                                logs.append(f"$ {' '.join(cmd)} (exit {proc.returncode})")
-                                for line in (proc.stdout + "\n" + proc.stderr).splitlines():
-                                    if line.strip():
-                                        logs.append(f"  {line}")
-                            out = {"account_id": acct, "logs": logs}
+                            job_id = uuid.uuid4().hex[:8]
+                            with STRATUS_LOCK:
+                                STRATUS_JOBS[job_id] = {"account_id": acct, "logs": [], "done": False, "error": None}
+                            threading.Thread(
+                                target=_run_stratus_job,
+                                args=(job_id, stratus_bin, tech_id, env, target_url),
+                                daemon=True,
+                            ).start()
+                            out = {"job_id": job_id, "account_id": acct}
                 except Exception as e:
                     out = {"error": str(e)}
             self.send_response(200)
@@ -654,5 +790,5 @@ class VerifierHandler(http.server.BaseHTTPRequestHandler):
 if __name__ == "__main__":
     print(f"[*] RAM Antivirus Verifier UI running at http://localhost:{PORT}")
     threading.Timer(0.8, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
-    with socketserver.TCPServer(("127.0.0.1", PORT), VerifierHandler) as httpd:
+    with ThreadingTCPServer(("127.0.0.1", PORT), VerifierHandler) as httpd:
         httpd.serve_forever()

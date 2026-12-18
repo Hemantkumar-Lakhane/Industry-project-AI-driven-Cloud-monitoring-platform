@@ -169,11 +169,12 @@ const OverviewTab = ({
   }, [findings]);
 
   const [eventViewMode, setEventViewMode] = useState('timeline'); // 'timeline' | 'services'
-  const [timeHorizon, setTimeHorizon] = useState('24h'); // '24h' | '7d' | '30d' | '60d' | '90d'
+  const [timeHorizon, setTimeHorizon] = useState('24h'); // '24h' | '5d' | '7d' | '30d' | '90d'
 
   const handleTimeHorizonChange = (val) => {
     setTimeHorizon(val);
-    const limit = val === '24h' ? 200 : val === '7d' ? 500 : 1000;
+    const limitMap = { '24h': 250, '5d': 500, '7d': 500, '30d': 1000, '60d': 1500, '90d': 2000 };
+    const limit = limitMap[val] || 250;
     if (onFetchEvents) {
       onFetchEvents(limit, eventServiceFilter, val);
     }
@@ -187,8 +188,9 @@ const OverviewTab = ({
     const serviceCounts = {};
 
     let timeBuckets = [];
-    if (timeHorizon === '7d') {
-      for (let i = 6; i >= 0; i--) {
+    if (timeHorizon === '5d' || timeHorizon === '7d') {
+      const days = timeHorizon === '5d' ? 5 : 7;
+      for (let i = days - 1; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 3600 * 1000);
         const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         timeBuckets.push({ key: label, label, dateObj: d });
@@ -758,7 +760,7 @@ const OverviewTab = ({
                           onChange={(e) => {
                             const val = e.target.value;
                             setEventServiceFilter(val);
-                            if (onFetchEvents) onFetchEvents(eventLogLimit, val);
+                            if (onFetchEvents) onFetchEvents(eventLogLimit, val, timeHorizon);
                           }}
                           className="figma-filter-select"
                           style={{ padding: '2px 8px', fontSize: '11.5px', height: '26px' }}
@@ -779,7 +781,7 @@ const OverviewTab = ({
                           onChange={(e) => {
                             const val = Number(e.target.value);
                             setEventLogLimit(val);
-                            if (onFetchEvents) onFetchEvents(val, eventServiceFilter);
+                            if (onFetchEvents) onFetchEvents(val, eventServiceFilter, timeHorizon);
                           }}
                           className="figma-filter-select"
                           style={{ padding: '2px 8px', fontSize: '11.5px', height: '26px' }}
@@ -789,6 +791,9 @@ const OverviewTab = ({
                           <option value={50}>50 events</option>
                           <option value={100}>100 events</option>
                           <option value={250}>250 events</option>
+                          <option value={500}>500 events</option>
+                          <option value={1000}>1,000 events</option>
+                          <option value={2000}>2,000 events</option>
                         </select>
                       </div>
                     </div>
@@ -961,28 +966,36 @@ const OverviewTab = ({
                   Event activity
                 </h3>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <select
-                  value={timeHorizon}
-                  onChange={(e) => handleTimeHorizonChange(e.target.value)}
-                  style={{
-                    fontSize: '11px',
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    border: '1px solid var(--border-subtle)',
-                    backgroundColor: 'var(--surface-card)',
-                    color: 'var(--text-primary)',
-                    fontWeight: 500,
-                    cursor: 'pointer'
-                  }}
-                  title="Select historical CloudTrail evaluation window"
-                >
-                  <option value="24h">24 Hours</option>
-                  <option value="7d">7 Days</option>
-                  <option value="30d">30 Days (1 Month)</option>
-                  <option value="60d">60 Days (2 Months)</option>
-                  <option value="90d">90 Days (Full History)</option>
-                </select>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', backgroundColor: 'var(--bg-subtle)', padding: '2px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
+                  {[
+                    { val: '24h', label: '1D' },
+                    { val: '5d', label: '5D' },
+                    { val: '7d', label: '7D' },
+                    { val: '30d', label: '1M' },
+                    { val: '90d', label: '3M' }
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => handleTimeHorizonChange(opt.val)}
+                      style={{
+                        padding: '3px 8px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        border: 'none',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                        backgroundColor: timeHorizon === opt.val ? 'var(--bg-surface)' : 'transparent',
+                        color: timeHorizon === opt.val ? 'var(--text-primary)' : 'var(--text-tertiary)',
+                        boxShadow: timeHorizon === opt.val ? '0 1px 2px rgba(0,0,0,0.06)' : 'none'
+                      }}
+                      title={`Analyze CloudTrail events for ${opt.label}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="donut-pill-toggle">
                   <button
                     type="button"
@@ -1008,6 +1021,7 @@ const OverviewTab = ({
                   <span>
                     {totalEventVolume.toLocaleString()} live events analyzed · {
                       timeHorizon === '24h' ? '24h Stream' :
+                      timeHorizon === '5d' ? '5-Day Stream' :
                       timeHorizon === '7d' ? '7-Day Stream' :
                       timeHorizon === '30d' ? '30-Day Stream' :
                       timeHorizon === '60d' ? '60-Day Stream' : '90-Day Full History'
@@ -1235,7 +1249,7 @@ const OverviewTab = ({
             marginBottom: '24px'
           }}
         >
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div className="figma-hero-badge-row">
               <span className={`figma-dot-badge ${heroFinding.severity}`}>
                 {heroFinding.severity === 'critical' ? 'CRITICAL ATTACK DISCOVERY' : 'HIGH SEVERITY ALERT'}
@@ -1246,13 +1260,13 @@ const OverviewTab = ({
               <span style={{ color: heroFinding.severity === 'critical' ? 'var(--sev-crit, #ff453a)' : 'var(--sev-high, #f06a1a)', fontWeight: 600 }}>
                 {heroFinding.status || 'Active Threat'}
               </span>
-              <span style={{ marginLeft: 'auto', color: 'var(--text-secondary)' }}>
+              <span style={{ marginLeft: 'auto', color: 'var(--text-secondary)', overflowWrap: 'anywhere', maxWidth: '100%' }}>
                 Target: <strong>{heroFinding.affected_principal || heroFinding.user || 'cloud-service'}</strong>
               </span>
             </div>
 
             <h2 className="figma-hero-title">{heroFinding.title}</h2>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 10px 0', lineHeight: '1.5' }}>
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '4px 0 10px 0', lineHeight: '1.5', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
               {heroFinding.description}
             </p>
             <div className="figma-hero-meta" style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1295,7 +1309,7 @@ const OverviewTab = ({
       )}
 
       {/* 4. CLOUD INFRASTRUCTURE & INGESTION PIPELINE ROW */}
-      <div className="figma-grid-2col" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: '24px' }}>
+      <div className="figma-grid-2col figma-grid-equal" style={{ marginBottom: '24px' }}>
         {/* Cloud & Identity card */}
         <div className="figma-card">
           <h3 style={{ fontSize: '15px', fontWeight: 600, marginBottom: '14px', color: 'var(--text-primary)' }}>
@@ -1356,7 +1370,7 @@ const OverviewTab = ({
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
             <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Production ingestion</span>
             <span style={{ fontSize: '11px', fontWeight: 600, color: data?.summary?.cloud_connected ? 'var(--success-color)' : 'var(--text-tertiary)' }}>
               {data?.summary?.cloud_connected ? 'ACTIVE • AWS LIVE' : 'NO CLOUD LINKED'}
@@ -1364,13 +1378,13 @@ const OverviewTab = ({
           </div>
 
           <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '12.5px' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Active telemetry source</span>
-              <span style={{ fontWeight: 500 }}>{data?.summary?.cloud_connected ? 'AWS CloudTrail & Audit Stream' : 'None connected'}</span>
+              <span style={{ fontWeight: 500, overflowWrap: 'anywhere' }}>{data?.summary?.cloud_connected ? 'AWS CloudTrail & Audit Stream' : 'None connected'}</span>
             </div>
             <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>CloudTrail · IAM · VPC Flow · Security Group</span>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginTop: '4px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', fontSize: '12.5px', marginTop: '4px' }}>
               <span style={{ color: 'var(--text-secondary)' }}>Total events evaluated</span>
               <span style={{ fontWeight: 500 }}>{data?.summary?.threats?.total_analyzed ?? totalEventVolume}</span>
             </div>

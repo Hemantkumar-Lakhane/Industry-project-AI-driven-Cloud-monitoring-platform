@@ -397,14 +397,17 @@ const DataSourcesTab = ({ showToast }) => {
   const azureProbe = providerProbes.azure;
   const isGcpConnected = gcpProbe?.status === 'CONNECTED';
   const isAzureConnected = azureProbe?.status === 'CONNECTED';
+  const connectedCount = [isAwsConnected, isGcpConnected, isAzureConnected].filter(Boolean).length;
 
   const sources = [
     {
       id: 'aws',
+      shortLabel: 'AWS',
       name: 'Amazon Web Services (AWS)',
       iconUrl: awsIconUrl,
       type: 'Cloud Posture, IAM & Activity Stream',
       status: cloudProbe?.status || 'NOT_CONNECTED',
+      connected: isAwsConnected,
       latency: cloudProbe?.latency_ms ? `${cloudProbe.latency_ms} ms` : isAwsConnected ? 'Live' : null,
       detail: isAwsConnected && cloudProbe?.account_id
         ? `Account ${cloudProbe.account_id} · Region ${cloudProbe.region || 'ap-southeast-2'}`
@@ -415,10 +418,12 @@ const DataSourcesTab = ({ showToast }) => {
     },
     {
       id: 'gcp',
+      shortLabel: 'GCP',
       name: 'Google Cloud Platform (GCP)',
       iconUrl: gcpIconUrl,
       type: 'Project IAM, Storage & Cloud Logging',
       status: gcpProbe?.status || 'NOT_CONNECTED',
+      connected: isGcpConnected,
       latency: gcpProbe?.latency_ms ? `${gcpProbe.latency_ms} ms` : isGcpConnected ? 'Live' : null,
       detail: isGcpConnected && gcpProbe?.account_id
         ? `Project ${gcpProbe.account_id} · ${gcpProbe.client_email || 'Service Account'}`
@@ -429,10 +434,12 @@ const DataSourcesTab = ({ showToast }) => {
     },
     {
       id: 'azure',
+      shortLabel: 'Azure',
       name: 'Microsoft Azure',
       iconUrl: azureIconUrl,
       type: 'Entra ID, Storage & NSG Posture',
       status: azureProbe?.status || 'NOT_CONNECTED',
+      connected: isAzureConnected,
       latency: azureProbe?.latency_ms ? `${azureProbe.latency_ms} ms` : isAzureConnected ? 'Live' : null,
       detail: isAzureConnected && azureProbe?.account_id
         ? `Subscription ${azureProbe.account_id}`
@@ -503,7 +510,7 @@ const DataSourcesTab = ({ showToast }) => {
           Cloud Providers
         </h3>
         <span style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>
-          {isAwsConnected ? '1 account connected' : 'No accounts connected yet'}
+          {connectedCount > 0 ? `${connectedCount} account${connectedCount === 1 ? '' : 's'} connected` : 'No accounts connected yet'}
         </span>
       </div>
 
@@ -525,7 +532,7 @@ const DataSourcesTab = ({ showToast }) => {
               display: 'flex',
               flexDirection: 'column',
               gap: '14px',
-              borderColor: s.isAws && isAwsConnected ? 'var(--success-color)' : undefined,
+              borderColor: s.connected ? 'var(--success-color)' : undefined,
               opacity: s.available ? 1 : 0.85
             }}
           >
@@ -555,15 +562,11 @@ const DataSourcesTab = ({ showToast }) => {
                 fontWeight: 600,
                 padding: '3px 9px',
                 borderRadius: '999px',
-                backgroundColor: s.isAws && isAwsConnected
+                backgroundColor: s.connected
                   ? 'var(--success-bg)'
-                  : s.isAws
-                  ? 'var(--sev-high-bg)'
                   : 'var(--surface-muted)',
-                color: s.isAws && isAwsConnected
+                color: s.connected
                   ? 'var(--success-color)'
-                  : s.isAws
-                  ? 'var(--sev-high)'
                   : 'var(--text-tertiary)'
               }}>
                 {s.badge}
@@ -599,11 +602,11 @@ const DataSourcesTab = ({ showToast }) => {
                 <button
                   type="button"
                   data-tour-id={`cloud-connect-${s.id}`}
-                  className={isAwsConnected ? 'figma-btn-secondary' : 'figma-btn-primary'}
+                  className={s.connected ? 'figma-btn-secondary' : 'figma-btn-primary'}
                   onClick={() => handleOpenSettings(s.name)}
                   style={{ padding: '7px 14px', fontSize: '12.5px', fontWeight: 600 }}
                 >
-                  {isAwsConnected ? 'Manage AWS' : 'Connect AWS →'}
+                  {s.connected ? `Manage ${s.shortLabel}` : `Connect ${s.shortLabel} →`}
                 </button>
               ) : (
                 <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)' }}>

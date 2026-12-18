@@ -358,6 +358,8 @@ def _fetch_live_cloudtrail_events_uncached(
         start_time = now - timedelta(days=30)
     elif tw in ("7d", "1w", "week"):
         start_time = now - timedelta(days=7)
+    elif tw in ("5d",):
+        start_time = now - timedelta(days=5)
     elif tw in ("12h", "halfday"):
         start_time = now - timedelta(hours=12)
     else:

@@ -327,7 +327,7 @@ const App = () => {
     try {
       const [summaryRes, eventsRes, cspmRes, ciemRes, vulnsRes] = await Promise.all([
         axios.get(`${API_URL}/dashboard/summary`),
-        axios.get(`${API_URL}/events?limit=100`),
+        axios.get(`${API_URL}/events?limit=250&time_window=24h`),
         axios.get(`${API_URL}/cspm/scan`),
         axios.get(`${API_URL}/ciem/scan`),
         axios.get(`${API_URL}/vulnerabilities`)
