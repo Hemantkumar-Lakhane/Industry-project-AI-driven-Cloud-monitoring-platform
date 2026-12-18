@@ -193,3 +193,33 @@ python -m pytest tests/ -v
 ```
 
 For live AWS CloudTrail verification scripts, see [`tests/cloud_security_tests/README.md`](tests/cloud_security_tests/README.md).
+
+---
+
+## CloudTrail Telemetry Verification UI & Scripts
+
+### Standalone Verification UI (`http://localhost:8090`)
+Launch the standalone verification console to inspect and send authentic **AWS CloudTrail v1.08 `Records[]`** payloads to CloudFront, Amplify, or your local backend:
+
+```bash
+cd tests
+python threat_verifier_ui.py
+```
+
+### Individual CLI Verification Scripts
+```bash
+cd tests/cloud_security_tests
+python test_brute_force.py
+python test_privilege_escalation.py
+python test_defense_tampering.py
+python test_s3_exfiltration.py
+python test_cryptomining.py
+python test_reconnaissance.py
+```
+
+To target your local backend instead of the default deployed URL (PowerShell):
+```powershell
+cd tests/cloud_security_tests
+$env:RAM_PLATFORM_URL="http://localhost:8000"
+python test_brute_force.py
+```
