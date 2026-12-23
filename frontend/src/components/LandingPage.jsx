@@ -308,13 +308,10 @@ export default function LandingPage({ onLogin }) {
     }
   };
 
-  const handleQuickDemoLogin = async (role = 'demo') => {
-    setLoadingDemo(role);
+  const handleQuickDemoLogin = async () => {
+    setLoadingDemo('demo');
     try {
-      const credentials =
-        role === 'admin'
-          ? { username: 'admin', password: 'admin123' }
-          : { username: 'demo', password: 'demo123' };
+      const credentials = { username: 'demo', password: 'demo123' };
 
       const res = await axios.post(`${API_URL}/auth/login`, credentials);
       const data = res.data.data;

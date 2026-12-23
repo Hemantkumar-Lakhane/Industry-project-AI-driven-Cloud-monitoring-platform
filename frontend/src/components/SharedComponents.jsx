@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { CheckCircle, XCircle, X } from 'lucide-react';
-import logoUrl from '../assets/LOGO.png';
+import logoUrl from '../assets/landing/logo.webp';
 
 export const Badge = ({ children, level }) => {
   const cn = `badge badge-${(level || 'low').toLowerCase()}`;
