@@ -1,7 +1,7 @@
 """
 RAM Antivirus — Machine Learning Pipeline, EDA & Visualization Suite
 ====================================================================
-Workstream: Member 2 (Network Attacks + Unsupervised Machine Learning Pipeline)
+Workstream: Network Attacks & Unsupervised Machine Learning Pipeline
 
 This script executes the complete machine learning development lifecycle:
 1. Data Ingestion: Loads the NSL-KDD benchmark training and test datasets.
@@ -184,7 +184,7 @@ def plot_attack_categories(df_train, df_test):
                         (p.get_x() + p.get_width() / 2., height + 1),
                         ha="center", va="bottom", fontsize=9, fontweight="bold")
 
-    plt.title("Attack Taxonomy Composition: Train vs Held-Out Test Sets\n(High representation of DoS and Probe attacks matching Member 2 detectors)", fontsize=12, fontweight="bold", pad=15)
+    plt.title("Attack Taxonomy Composition: Train vs Held-Out Test Sets\n(High representation of DoS and Probe attacks matching Network & ML detectors)", fontsize=12, fontweight="bold", pad=15)
     plt.xlabel("Attack Family Category", fontsize=11, fontweight="bold")
     plt.ylabel("Percentage of Total Traffic (%)", fontsize=11, fontweight="bold")
     plt.ylim(0, 65)
@@ -495,7 +495,7 @@ def plot_latency_comparison(results):
 
 def main():
     print("=" * 75)
-    print("RAM ANTIVIRUS — MEMBER 2 ML PIPELINE & VISUALIZATION GENERATOR")
+    print("RAM ANTIVIRUS — ML PIPELINE & VISUALIZATION GENERATOR")
     print("=" * 75)
 
     df_train, df_test = load_datasets()

@@ -185,6 +185,28 @@ CREATE TABLE IF NOT EXISTS alert_log (
     recipient VARCHAR(255)
 );
 
+CREATE TABLE IF NOT EXISTS cspm_history (
+    id SERIAL PRIMARY KEY,
+    scan_id VARCHAR(64),
+    timestamp TEXT,
+    vulnerability_id VARCHAR(64),
+    title TEXT,
+    severity VARCHAR(32),
+    resource TEXT,
+    status VARCHAR(32)
+);
+
+CREATE TABLE IF NOT EXISTS ciem_history (
+    id SERIAL PRIMARY KEY,
+    scan_id VARCHAR(64),
+    timestamp TEXT,
+    risk_id VARCHAR(64),
+    title TEXT,
+    entity_name TEXT,
+    entity_type VARCHAR(64),
+    risk_level VARCHAR(32)
+);
+
 -- 11. IMMUTABLE PLATFORM SUPER ADMIN AUDIT LEDGER
 CREATE TABLE IF NOT EXISTS platform_audit_logs (
     log_id VARCHAR(64) PRIMARY KEY,

@@ -158,7 +158,7 @@ tags_metadata = [
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     port = os.environ.get("PORT", "8000")
-    print(f"[*] AegisCloud API operational and listening on port {port}", flush=True)
+    print(f"[*] RAM Antivirus API operational and listening on port {port}", flush=True)
     def _warmup():
         try:
             from engines.ml_engine import _ensure_loaded

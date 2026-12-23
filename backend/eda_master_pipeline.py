@@ -1,7 +1,7 @@
 """
 RAM Antivirus — Master Complete EDA, Preprocessing & Feature Selection Suite
 ============================================================================
-Workstream: Member 2 (Network Attacks + Unsupervised Machine Learning Pipeline)
+Workstream: Network Attacks & Unsupervised Machine Learning Pipeline
 
 This master script executes the complete textbook Data Science & ML pipeline:
 1. Data Ingestion: Loads raw NSL-KDD benchmark data and prints head/tail.
@@ -447,7 +447,7 @@ def step8_scaling_and_model_summary(df_train, df_test):
 
 def main():
     print("=" * 80)
-    print("      RAM ANTIVIRUS — MEMBER 2 COMPLETE EDA & ML BENCHMARK PIPELINE")
+    print("      RAM ANTIVIRUS — EDA & ML BENCHMARK PIPELINE")
     print("=" * 80)
     
     df_train, df_test = step1_data_loading()

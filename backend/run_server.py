@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-AegisCloud Render Server Runner
+RAM Antivirus Render Server Runner
 ================================
 Reliable production runner for Render web service deployments.
 Dynamically binds to the port provided in the PORT environment variable
@@ -20,6 +20,6 @@ import uvicorn
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     host = os.environ.get("HOST", "0.0.0.0")
-    print(f"[*] Starting AegisCloud Backend on {host}:{port}...", flush=True)
+    print(f"[*] Starting RAM Antivirus Backend on {host}:{port}...", flush=True)
     uvicorn.run("main:app", host=host, port=port, log_level="info")
 

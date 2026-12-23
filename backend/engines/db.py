@@ -569,20 +569,28 @@ def save_ciem_scan(findings: list):
 
 def get_cspm_history(limit: int = 50):
     conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM cspm_history ORDER BY timestamp DESC LIMIT ?", (limit,)
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    try:
+        rows = conn.execute(
+            "SELECT * FROM cspm_history ORDER BY timestamp DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
 
 
 def get_ciem_history(limit: int = 50):
     conn = get_conn()
-    rows = conn.execute(
-        "SELECT * FROM ciem_history ORDER BY timestamp DESC LIMIT ?", (limit,)
-    ).fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
+    try:
+        rows = conn.execute(
+            "SELECT * FROM ciem_history ORDER BY timestamp DESC LIMIT ?", (limit,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    except Exception:
+        return []
+    finally:
+        conn.close()
 
 
 # ── Alert Log ─────────────────────────────────────────────────────────────────

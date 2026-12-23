@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-AegisCloud LocalStack AWS Resource Seeder
+RAM Antivirus LocalStack AWS Resource Seeder
 =========================================
 Automatically creates realistic cloud infrastructure in LocalStack:
 1. S3 Buckets:
-   - 'aegiscloud-compliant-storage' (Encrypted, Versioned, Private)
-   - 'aegiscloud-public-exfil-bucket' (Unencrypted, Public Read/Write - triggers CSPM finding)
+   - 'ram-antivirus-compliant-storage' (Encrypted, Versioned, Private)
+   - 'ram-antivirus-public-exfil-bucket' (Unencrypted, Public Read/Write - triggers CSPM finding)
 2. IAM Identities:
    - 'cloud-dev-user' (Least-privilege policy)
    - 'compromised-admin' (Admin wildcard '*' policy, no MFA - triggers CIEM finding)
@@ -47,8 +47,8 @@ def seed_resources():
     # 1. Create S3 Buckets
     print("\n[1/2] Seeding S3 Buckets for CSPM Analysis...")
     buckets = [
-        {"name": "aegiscloud-compliant-storage", "desc": "Secure, private storage bucket"},
-        {"name": "aegiscloud-public-exfil-bucket", "desc": "Unrestricted bucket (triggers CSPM alert)"}
+        {"name": "ram-antivirus-compliant-storage", "desc": "Secure, private storage bucket"},
+        {"name": "ram-antivirus-public-exfil-bucket", "desc": "Unrestricted bucket (triggers CSPM alert)"}
     ]
     for b in buckets:
         try:
@@ -94,7 +94,7 @@ def seed_resources():
 
     print("\n" + "=" * 65)
     print("[SUCCESS] LocalStack AWS mock resources seeded successfully!")
-    print("AegisCloud CSPM & CIEM engines can now audit live emulated cloud assets.")
+    print("RAM Antivirus CSPM & CIEM engines can now audit live emulated cloud assets.")
     print("=" * 65)
 
 if __name__ == "__main__":
