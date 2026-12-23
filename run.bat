@@ -51,8 +51,12 @@ if errorlevel 1 (
 echo.
 echo [3/4] Verifying Database and User Seeds...
 cd /d "%BACKEND_DIR%"
-python -c "import os, sys; sys.path.insert(0, '.'); from engines.auth_engine import _seed_defaults; _seed_defaults(); print('[OK] Core accounts verified (admin, ramantivirus).')" >nul 2>&1
-echo [OK] Database and master security credentials verified.
+python -c "import os, sys; sys.path.insert(0, '.'); from engines.auth_engine import _seed_defaults; _seed_defaults()" >nul 2>&1
+if errorlevel 1 (
+    echo [WARN] Could not verify database seeds automatically; continuing...
+) else (
+    echo [OK] Database and master security credentials verified.
+)
 
 echo.
 echo [4/4] Launching Platform Services...

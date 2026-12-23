@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-AegisCloud Root Runner for Render
-==================================
+RAM Antivirus Root Runner for Render
+======================================
 Handles Render deployments where Root Directory is left blank (workspace root).
 Navigates into backend/, configures sys.path, and starts uvicorn on $PORT.
 """
@@ -21,6 +21,6 @@ import uvicorn
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 10000))
     host = os.environ.get("HOST", "0.0.0.0")
-    print(f"[*] Starting AegisCloud Backend from root runner on {host}:{port}...", flush=True)
+    print(f"[*] Starting RAM Antivirus Backend from root runner on {host}:{port}...", flush=True)
     uvicorn.run("main:app", host=host, port=port, log_level="info")
 

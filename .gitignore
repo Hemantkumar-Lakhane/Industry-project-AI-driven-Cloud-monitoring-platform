@@ -47,10 +47,5 @@ Thumbs.db
 *.swp
 *.swo
 
-# Local Documentation & Notes
-/local-project-notes/
-audit_tmp/
-DAILY_PROGRESS_REPORT.md
-
 # Scratch development files
 scratch/

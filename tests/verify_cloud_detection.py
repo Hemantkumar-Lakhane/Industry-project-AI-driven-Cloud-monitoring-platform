@@ -7,8 +7,8 @@ Production-grade defensive verification and telemetry injection tool.
 Validates end-to-end real-time threat detection, ML anomaly scoring, and incident
 correlation across connected cloud environments and workloads.
 
-Target Tested Workload : CloudResumeAI (https://main.dfikzx2dg0tka.amplifyapp.com)
-Audited AWS Account    : 617711904818 (ram-audit-user, ap-southeast-2)
+Target Tested Workload : Configured via .env (TARGET_APP_URL)
+Audited AWS Account    : Configured via .env (AUDIT_ACCOUNT_ID, AUDIT_REGION)
 RAM Antivirus Console  : https://d3sa9ma9swl1ef.cloudfront.net
 ================================================================================
 """

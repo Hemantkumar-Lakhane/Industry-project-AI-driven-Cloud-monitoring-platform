@@ -99,6 +99,7 @@ Industry-project-AI-driven-Cloud-monitoring-platform-/
 ## Local Development Setup
 
 ### Prerequisites
+
 - **Python 3.10+**
 - **Node.js 18+ / npm**
 - **Environment variables:** Copy `.env.example` to `backend/.env` and configure `DATABASE_URL`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and optional SMTP settings (`SMTP_HOST`, `SMTP_PORT`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_PASS`).
@@ -114,6 +115,7 @@ run.bat
 ### Option 2: Manual Start (2 Terminals)
 
 **Terminal 1 — Backend API (`http://localhost:8000`):**
+
 ```bash
 cd backend
 pip install -r requirements.txt
@@ -121,6 +123,7 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
 **Terminal 2 — Frontend UI (`http://localhost:5173`):**
+
 ```bash
 cd frontend
 npm install
@@ -152,7 +155,6 @@ docker run -p 8000:8000 --env-file backend/.env -e ENV=production ram-antivirus
 
 ---
 
-## Default Accounts (Change in Production)
 
 ```text
 admin        / admin123   → Platform Admin (live cloud monitoring)
@@ -165,23 +167,23 @@ superadmin   / <env>      → Super Admin (uses SUPER_ADMIN_PASSWORD from backen
 
 ## API Quick Reference
 
-| Endpoint | Method | Auth | Purpose |
-| --- | --- | --- | --- |
-| `/healthz` | `GET` | Public | Liveness & container health check |
-| `/api/auth/login` | `POST` | Public | Email/username login (returns JWT + refresh token) |
-| `/api/auth/google` | `POST` | Public | Google OAuth 2.0 ID token sign-in |
-| `/api/auth/refresh` | `POST` | Public | Rotate refresh token & issue new access token |
-| `/api/public/enquiry` | `POST` | Public | Landing page enquiry & demo request (rate-limited) |
-| `/api/dashboard/summary` | `GET` | JWT | Cloud connectivity, threat & posture overview |
-| `/api/events` | `GET` | JWT | Live CloudTrail & normalized telemetry events |
-| `/api/cspm/scan` | `GET` | JWT | Cloud Security Posture Management findings |
-| `/api/ciem/scan` | `GET` | JWT | IAM Entitlement & privilege risk audit |
-| `/api/findings` | `GET` | JWT | Security findings across all 16 detectors |
-| `/api/incidents` | `GET` | JWT | Correlated multi-stage attack campaigns |
-| `/api/compliance/audit` | `GET` | JWT | CIS / ISO 27001 / SOC 2 / GDPR control posture |
-| `/api/risk/score` | `GET` | JWT | Unified 4-pillar composite risk score |
-| `/api/cloud/connect` | `POST` | JWT | Connect AWS IAM credentials (`SecurityAudit`) |
-| `/ws/events` | `WS` | Token | Real-time authenticated telemetry WebSocket |
+| Endpoint                   | Method   | Auth   | Purpose                                            |
+| -------------------------- | -------- | ------ | -------------------------------------------------- |
+| `/healthz`               | `GET`  | Public | Liveness & container health check                  |
+| `/api/auth/login`        | `POST` | Public | Email/username login (returns JWT + refresh token) |
+| `/api/auth/google`       | `POST` | Public | Google OAuth 2.0 ID token sign-in                  |
+| `/api/auth/refresh`      | `POST` | Public | Rotate refresh token & issue new access token      |
+| `/api/public/enquiry`    | `POST` | Public | Landing page enquiry & demo request (rate-limited) |
+| `/api/dashboard/summary` | `GET`  | JWT    | Cloud connectivity, threat & posture overview      |
+| `/api/events`            | `GET`  | JWT    | Live CloudTrail & normalized telemetry events      |
+| `/api/cspm/scan`         | `GET`  | JWT    | Cloud Security Posture Management findings         |
+| `/api/ciem/scan`         | `GET`  | JWT    | IAM Entitlement & privilege risk audit             |
+| `/api/findings`          | `GET`  | JWT    | Security findings across all 16 detectors          |
+| `/api/incidents`         | `GET`  | JWT    | Correlated multi-stage attack campaigns            |
+| `/api/compliance/audit`  | `GET`  | JWT    | CIS / ISO 27001 / SOC 2 / GDPR control posture     |
+| `/api/risk/score`        | `GET`  | JWT    | Unified 4-pillar composite risk score              |
+| `/api/cloud/connect`     | `POST` | JWT    | Connect AWS IAM credentials (`SecurityAudit`)    |
+| `/ws/events`             | `WS`   | Token  | Real-time authenticated telemetry WebSocket        |
 
 ---
 
@@ -199,6 +201,7 @@ For live AWS CloudTrail verification scripts, see [`tests/cloud_security_tests/R
 ## CloudTrail Telemetry Verification UI & Scripts
 
 ### Standalone Verification UI (`http://localhost:8090`)
+
 Launch the standalone verification console to inspect and send authentic **AWS CloudTrail v1.08 `Records[]`** payloads to CloudFront, Amplify, or your local backend:
 
 ```bash
@@ -207,6 +210,7 @@ python threat_verifier_ui.py
 ```
 
 ### Individual CLI Verification Scripts
+
 ```bash
 cd tests/cloud_security_tests
 python test_brute_force.py
@@ -218,6 +222,7 @@ python test_reconnaissance.py
 ```
 
 To target your local backend instead of the default deployed URL (PowerShell):
+
 ```powershell
 cd tests/cloud_security_tests
 $env:RAM_PLATFORM_URL="http://localhost:8000"
